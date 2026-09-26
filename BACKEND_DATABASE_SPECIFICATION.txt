@@ -1,0 +1,704 @@
+================================================================================
+DIGITAL CONTENT ORGANIZER (DIGITALVAULT)
+BACKEND & DATABASE ARCHITECTURE SPECIFICATION
+Stack: Python | Django | Django REST Framework (DRF) | MySQL
+================================================================================
+Target Audience: Backend Developers & Database Administrators
+Project Type: College Semester Project (Clean, Robust, No Unnecessary Complexity)
+Document Version: 1.0.0
+Date: September 2026
+
+--------------------------------------------------------------------------------
+TABLE OF CONTENTS
+--------------------------------------------------------------------------------
+1. PROJECT OVERVIEW & SCOPE
+2. FRONTEND AUDIT & FIELD NORMALIZATION
+3. DATABASE SCHEMA DESIGN (MySQL DDL & SPECIFICATION)
+4. ENTITY RELATIONSHIPS & CARDINALITY
+5. UNIFIED CONTENT DATA MODEL (DJANGO MODELS.PY REFERENCE)
+6. FRONTEND INPUT -> DATABASE COLUMN MAPPING
+7. DATABASE -> FRONTEND PAGE DATA CONTRACTS (API PAYLOADS)
+8. CRUD OPERATIONS BREAKDOWN
+9. DJANGO REST FRAMEWORK (DRF) API ENDPOINT SPECIFICATION
+10. SAMPLE DATABASE RECORDS (EXECUTABLE SQL INSERT SCRIPT)
+11. AUTHENTICATION & MULTI-TENANT USER ISOLATION
+12. SYSTEM ARCHITECTURE & 10-STEP IMPLEMENTATION ROADMAP
+
+
+================================================================================
+1. PROJECT OVERVIEW & SCOPE
+================================================================================
+Digital Content Organizer (DigitalVault) is a centralized web platform for students
+and professionals to store, categorize, search, and revisit digital assets.
+
+The frontend is already built as a Single Page Application (SPA) using HTML5, CSS3,
+and Vanilla JavaScript with a local state store (dataStore). The backend must
+support this frontend without requiring frontend redesign.
+
+The system handles TWO distinct classifications of content:
+1. STORED CONTENT:
+   - Documents (PDF, DOCX, TXT)
+   - Images (PNG, JPG, WEBP)
+   - Notes (Rich Markdown / Long text)
+   These are stored on the server / media storage and viewed/rendered within the app.
+
+2. EXTERNAL RESOURCES:
+   - YouTube Videos
+   - Articles & Tutorials
+   - Online Documentation
+   - GitHub Repositories
+   - Online Courses & Bookmarks
+   These are NOT copied or downloaded to the server. The database stores their URL,
+   platform metadata, title, intent notes, and categorization. The frontend provides
+   an "Open Resource" direct launch button.
+
+
+================================================================================
+2. FRONTEND AUDIT & FIELD NORMALIZATION
+================================================================================
+The frontend uses JavaScript camelCase. The backend and MySQL database should use
+Python standard snake_case. Here is the exact translation table:
+
+Frontend JavaScript Variable  -->  Backend / Database Column
+--------------------------------------------------------------------------------
+type / contentType            -->  content_type ('document','image','video','link','note')
+storageType                   -->  storage_type ('stored' or 'external')
+title                         -->  title (VARCHAR 255)
+description                   -->  description (TEXT)
+noteBody / addNoteContent     -->  note_body (LONGTEXT)
+url / addLinkUrl              -->  url (VARCHAR 500)
+whySaved                      -->  why_saved (TEXT)
+revisitStatus                 -->  revisit_status ('to-revisit','in-progress','revisited')
+isFavorite / favorite         -->  is_favorite (BOOLEAN)
+fileData / documentMeta       -->  file (FileField), file_name (VARCHAR), file_size (BIGINT)
+platform                      -->  platform ('YouTube', 'GitHub', 'Medium', etc.)
+resourceType                  -->  resource_type ('Video', 'Article', 'Documentation')
+category / categoryId         -->  category_id (FOREIGN KEY to categories.id)
+tags (Array of strings)       -->  tags (ManyToMany relation via content_tags table)
+dateDisplay / timestamp       -->  created_at, updated_at (DATETIME)
+
+
+================================================================================
+3. DATABASE SCHEMA DESIGN (MySQL DDL & SPECIFICATION)
+================================================================================
+The entire application requires exactly 6 tables:
+1. auth_user (Django default)
+2. user_profiles
+3. categories
+4. tags
+5. content_items
+6. content_tags (Junction table)
+
+--------------------------------------------------------------------------------
+TABLE 1: auth_user (Django Built-in)
+--------------------------------------------------------------------------------
+Purpose: Authentication, credentials, secure password hashing, and user identity.
+
+Columns:
+- id            : INT AUTO_INCREMENT, PRIMARY KEY
+- username      : VARCHAR(150), UNIQUE, NOT NULL (e.g. 'om')
+- email         : VARCHAR(254), NOT NULL (e.g. 'om@example.com')
+- password      : VARCHAR(128), NOT NULL (PBKDF2 hash)
+- is_active     : BOOLEAN, DEFAULT 1
+- date_joined   : DATETIME, DEFAULT CURRENT_TIMESTAMP
+
+--------------------------------------------------------------------------------
+TABLE 2: user_profiles
+--------------------------------------------------------------------------------
+Purpose: Stores user workspace metadata, bio, avatar letter, and UI preferences
+matching the Settings page.
+
+Columns:
+- id                      : INT AUTO_INCREMENT, PRIMARY KEY
+- user_id                 : INT, NOT NULL, UNIQUE, FOREIGN KEY -> auth_user(id) ON DELETE CASCADE
+- bio                     : TEXT, NULL (e.g. 'CS student building DigitalVault')
+- avatar_initial          : VARCHAR(2), NOT NULL, DEFAULT 'U' (e.g. 'O')
+- theme                   : VARCHAR(10), NOT NULL, DEFAULT 'light' ('light' or 'dark')
+- view_density            : VARCHAR(20), NOT NULL, DEFAULT 'comfortable' ('comfortable' or 'compact')
+- default_sort            : VARCHAR(20), NOT NULL, DEFAULT 'recent' ('recent','oldest','alpha-asc')
+- show_recent_dashboard   : BOOLEAN, NOT NULL, DEFAULT 1
+- show_favorites_dashboard: BOOLEAN, NOT NULL, DEFAULT 1
+
+--------------------------------------------------------------------------------
+TABLE 3: categories
+--------------------------------------------------------------------------------
+Purpose: User-specific organization buckets (e.g. Coding, Study, Career).
+
+Columns:
+- id          : INT AUTO_INCREMENT, PRIMARY KEY
+- user_id     : INT, NOT NULL, FOREIGN KEY -> auth_user(id) ON DELETE CASCADE
+- name        : VARCHAR(100), NOT NULL (e.g. 'Coding')
+- slug        : VARCHAR(100), NOT NULL (e.g. 'coding')
+- icon        : VARCHAR(50), NOT NULL, DEFAULT 'folder-git' (e.g. 'code', 'book-open')
+- accent_class: VARCHAR(50), NOT NULL, DEFAULT 'cat-coding' (CSS badge styling)
+- description : VARCHAR(255), NULL (e.g. 'Code snippets and frameworks')
+- created_at  : DATETIME, NOT NULL, DEFAULT CURRENT_TIMESTAMP
+CONSTRAINT    : UNIQUE KEY unique_user_category (user_id, name)
+
+--------------------------------------------------------------------------------
+TABLE 4: tags
+--------------------------------------------------------------------------------
+Purpose: Reusable keywords attached to content for searching and filtering.
+
+Columns:
+- id      : INT AUTO_INCREMENT, PRIMARY KEY
+- user_id : INT, NOT NULL, FOREIGN KEY -> auth_user(id) ON DELETE CASCADE
+- name    : VARCHAR(50), NOT NULL (e.g. 'spring-boot', 'dsa', 'system-design')
+CONSTRAINT: UNIQUE KEY unique_user_tag (user_id, name)
+
+--------------------------------------------------------------------------------
+TABLE 5: content_items
+--------------------------------------------------------------------------------
+Purpose: Single unified table for both Stored Content and External Resources.
+
+Columns:
+- id            : INT AUTO_INCREMENT, PRIMARY KEY
+- user_id       : INT, NOT NULL, FOREIGN KEY -> auth_user(id) ON DELETE CASCADE
+- category_id   : INT, NULL, FOREIGN KEY -> categories(id) ON DELETE SET NULL
+- title         : VARCHAR(255), NOT NULL (e.g. 'Java Collections Notes')
+- content_type  : VARCHAR(20), NOT NULL ('document', 'image', 'video', 'link', 'note')
+- storage_type  : VARCHAR(20), NOT NULL, DEFAULT 'stored' ('stored' or 'external')
+- description   : TEXT, NULL (Short summary or takeaway)
+- url           : VARCHAR(500), NULL (For external links, YouTube URLs, repos)
+- file          : VARCHAR(255), NULL (Storage path for uploaded documents/images)
+- file_name     : VARCHAR(255), NULL (Original upload filename, e.g. 'Notes.pdf')
+- file_size     : BIGINT, NULL (File size in bytes, e.g. 1845000)
+- note_body     : LONGTEXT, NULL (Full markdown text for 'note' type)
+- platform      : VARCHAR(50), NULL ('YouTube', 'GitHub', 'Medium', 'Website')
+- resource_type : VARCHAR(50), NULL ('Video', 'Article', 'Documentation', 'Repository')
+- why_saved     : TEXT, NULL (User intent notes: why this item was bookmarked)
+- revisit_status: VARCHAR(20), NOT NULL, DEFAULT 'to-revisit' ('to-revisit','in-progress','revisited')
+- is_favorite   : BOOLEAN, NOT NULL, DEFAULT 0
+- created_at    : DATETIME, NOT NULL, DEFAULT CURRENT_TIMESTAMP
+- updated_at    : DATETIME, NOT NULL, DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+
+--------------------------------------------------------------------------------
+TABLE 6: content_tags (Junction Table)
+--------------------------------------------------------------------------------
+Purpose: Many-to-Many association between content items and tags.
+
+Columns:
+- id        : INT AUTO_INCREMENT, PRIMARY KEY
+- content_id: INT, NOT NULL, FOREIGN KEY -> content_items(id) ON DELETE CASCADE
+- tag_id    : INT, NOT NULL, FOREIGN KEY -> tags(id) ON DELETE CASCADE
+CONSTRAINT  : UNIQUE KEY unique_content_tag (content_id, tag_id)
+
+
+================================================================================
+4. ENTITY RELATIONSHIPS & CARDINALITY
+================================================================================
+1. User -> UserProfile:
+   - Type: One-to-One (1:1)
+   - Reason: Each registered user has exactly one profile row for UI preferences.
+
+2. User -> Categories:
+   - Type: One-to-Many (1:N)
+   - Reason: A user can create multiple categories; each category belongs to 1 user.
+
+3. User -> ContentItems:
+   - Type: One-to-Many (1:N)
+   - Reason: All content is strictly owned by the authenticated user.
+
+4. Category -> ContentItems:
+   - Type: One-to-Many (1:N)
+   - Reason: A category contains many content items; an item has 1 category.
+   - Deletion rule: ON DELETE SET NULL (deleting category keeps content safe).
+
+5. ContentItems <-> Tags:
+   - Type: Many-to-Many (M:N)
+   - Reason: An item has multiple tags; a tag applies to multiple items.
+
+6. Favorites:
+   - Type: Stored as boolean attribute (`is_favorite`) on `content_items`.
+   - Reason: Eliminates redundant JOINs and matches frontend card toggle logic.
+
+
+================================================================================
+5. UNIFIED CONTENT DATA MODEL (DJANGO MODELS.PY REFERENCE)
+================================================================================
+```python
+# core/models.py
+from django.db import models
+from django.contrib.auth.models import User
+
+class UserProfile(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
+    bio = models.TextField(blank=True, null=True)
+    avatar_initial = models.CharField(max_length=2, default='U')
+    theme = models.CharField(max_length=10, default='light')
+    view_density = models.CharField(max_length=20, default='comfortable')
+    default_sort = models.CharField(max_length=20, default='recent')
+    show_recent_dashboard = models.BooleanField(default=True)
+    show_favorites_dashboard = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"Profile of {self.user.username}"
+
+
+class Category(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='categories')
+    name = models.CharField(max_length=100)
+    slug = models.SlugField(max_length=100)
+    icon = models.CharField(max_length=50, default='folder-git')
+    accent_class = models.CharField(max_length=50, default='cat-coding')
+    description = models.CharField(max_length=255, blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'name')
+        verbose_name_plural = 'Categories'
+
+    def __str__(self):
+        return self.name
+
+
+class Tag(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='tags')
+    name = models.CharField(max_length=50)
+
+    class Meta:
+        unique_together = ('user', 'name')
+
+    def __str__(self):
+        return self.name
+
+
+class ContentItem(models.Model):
+    CONTENT_TYPES = [
+        ('document', 'Document'),
+        ('image', 'Image'),
+        ('video', 'Video'),
+        ('link', 'Link'),
+        ('note', 'Note'),
+    ]
+
+    STORAGE_TYPES = [
+        ('stored', 'Stored Content'),
+        ('external', 'External Resource'),
+    ]
+
+    REVISIT_STATUSES = [
+        ('to-revisit', 'To Revisit'),
+        ('in-progress', 'In Progress'),
+        ('revisited', 'Revisited'),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='contents')
+    category = models.ForeignKey(Category, on_delete=models.SET_NULL, null=True, blank=True, related_name='items')
+    tags = models.ManyToManyField(Tag, blank=True, related_name='contents')
+
+    title = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=20, choices=CONTENT_TYPES)
+    storage_type = models.CharField(max_length=20, choices=STORAGE_TYPES, default='stored')
+    description = models.TextField(blank=True, null=True)
+    is_favorite = models.BooleanField(default=False)
+    why_saved = models.TextField(blank=True, null=True)
+    revisit_status = models.CharField(max_length=20, choices=REVISIT_STATUSES, default='to-revisit')
+
+    # Stored content attachments
+    file = models.FileField(upload_to='uploads/%Y/%m/', null=True, blank=True)
+    file_name = models.CharField(max_length=255, blank=True, null=True)
+    file_size = models.BigIntegerField(null=True, blank=True)
+
+    # Distraction-free Notes
+    note_body = models.TextField(blank=True, null=True)
+
+    # External resource bookmarks
+    url = models.URLField(max_length=500, blank=True, null=True)
+    platform = models.CharField(max_length=50, blank=True, null=True)
+    resource_type = models.CharField(max_length=50, blank=True, null=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, *args, **kwargs):
+        # Automatically determine storage_type
+        if self.content_type in ['video', 'link'] or (self.url and not self.file):
+            self.storage_type = 'external'
+        else:
+            self.storage_type = 'stored'
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.title} ({self.content_type})"
+```
+
+
+================================================================================
+6. FRONTEND INPUT -> DATABASE COLUMN MAPPING
+================================================================================
+Frontend Form Field       | User Action          | DB Column      | Table         | Example Stored Value
+--------------------------+----------------------+----------------+---------------+-------------------------------------
+addPageTitle              | Text input           | title          | content_items | 'Java Collections Notes'
+addTypeSelector           | Click type pill      | content_type   | content_items | 'document'
+addPageCategory           | Select category      | category_id    | content_items | 1 (FK to Coding)
+addTagInput               | Type chips + Enter   | name           | tags          | 'java', 'dsa', 'backend'
+addFavoriteToggleCard     | Toggle star checkbox | is_favorite    | content_items | 1 (TRUE)
+documentFileInput         | Select / drop PDF    | file,file_name | content_items | 'uploads/2026/09/Java_Notes.pdf'
+imageFileInput            | Select / drop PNG    | file,file_name | content_items | 'uploads/2026/09/er_diagram.png'
+addNoteContent            | Textarea editor      | note_body      | content_items | '# Notes on Spring Boot...'
+addLinkUrl                | URL input            | url            | content_items | 'https://youtube.com/watch?v=...'
+addPageDescription        | Summary input        | description    | content_items | 'Detailed guide covering collections'
+addSecondaryUrl           | Optional link        | url            | content_items | 'https://github.com/example/repo'
+categoryNameInput         | Category modal input | name           | categories    | 'System Design'
+selectedCategoryIcon      | Category icon picker | icon           | categories    | 'briefcase'
+categoryDescInput         | Category description | description    | categories    | 'Architecture & scalability notes'
+profileNameInput          | Settings edit name   | first_name     | auth_user     | 'Om Sultane'
+profileEmailInput         | Settings edit email  | email          | auth_user     | 'om@example.com'
+profileBioInput           | Settings edit bio    | bio            | user_profiles | 'Computer Science student...'
+themeToggleGroup          | Theme button click   | theme          | user_profiles | 'dark'
+
+
+================================================================================
+7. DATABASE -> FRONTEND PAGE DATA CONTRACTS (API PAYLOADS)
+================================================================================
+
+--------------------------------------------------------------------------------
+PAGE 1: Dashboard (#dashboard)
+Endpoint: GET /api/dashboard/
+--------------------------------------------------------------------------------
+Response Payload:
+{
+  "stats": {
+    "total": 12,
+    "stored": 7,
+    "external": 5,
+    "favorites": 5,
+    "categories_count": 6
+  },
+  "categories": [
+    { "id": 1, "name": "Coding", "slug": "coding", "icon": "code", "accent_class": "cat-coding", "count": 6 },
+    { "id": 2, "name": "Study", "slug": "study", "icon": "book-open", "accent_class": "cat-study", "count": 3 }
+  ],
+  "recent_items": [
+    {
+      "id": 1,
+      "title": "Java Collections Notes",
+      "content_type": "document",
+      "storage_type": "stored",
+      "category": "Coding",
+      "tags": ["java", "dsa", "backend"],
+      "description": "Important concepts for Java Collections framework...",
+      "date_display": "Today",
+      "is_favorite": true
+    }
+  ]
+}
+
+--------------------------------------------------------------------------------
+PAGE 2: My Content (#my-content)
+Endpoint: GET /api/content/?search=&category=&type=&sort=
+--------------------------------------------------------------------------------
+Query Parameters:
+- search: Substring match on title, description, tags, why_saved
+- category: Slug or name (e.g. 'coding')
+- type: 'all', 'document', 'image', 'video', 'link', 'note'
+- sort: 'recent' (default), 'oldest', 'alpha-asc', 'alpha-desc'
+
+Response Payload: Array of content card objects matching the filters.
+
+--------------------------------------------------------------------------------
+PAGE 3: Content Details Modal / Page (#content-details?id=1)
+Endpoint: GET /api/content/1/
+--------------------------------------------------------------------------------
+Response Payload:
+{
+  "id": 1,
+  "title": "Java Collections Notes",
+  "content_type": "document",
+  "storage_type": "stored",
+  "category": "Coding",
+  "category_id": 1,
+  "tags": ["java", "dsa", "backend"],
+  "description": "Important concepts for Java Collections...",
+  "file_url": "/media/uploads/2026/09/Java_Notes.pdf",
+  "file_name": "Java_Collections_Mastery_Guide.pdf",
+  "file_size": 1845000,
+  "file_size_formatted": "1.8 MB",
+  "note_body": null,
+  "url": "",
+  "platform": null,
+  "resource_type": null,
+  "why_saved": "Need for technical interviews",
+  "revisit_status": "to-revisit",
+  "is_favorite": true,
+  "created_at": "2026-09-26T09:00:00Z",
+  "related_items": [
+    { "id": 2, "title": "Spring Boot REST API Tutorial", "content_type": "video" }
+  ]
+}
+
+--------------------------------------------------------------------------------
+PAGE 4: Favorites (#favorites)
+Endpoint: GET /api/content/?is_favorite=true
+--------------------------------------------------------------------------------
+Response Payload: Array of content items where is_favorite == True.
+
+--------------------------------------------------------------------------------
+PAGE 5: Categories Page (#categories)
+Endpoint: GET /api/categories/
+--------------------------------------------------------------------------------
+Response Payload:
+[
+  {
+    "id": 1,
+    "name": "Coding",
+    "slug": "coding",
+    "icon": "code",
+    "accent_class": "cat-coding",
+    "description": "Code snippets, tutorials, backend frameworks",
+    "count": 6,
+    "recent_previews": [
+      { "id": 1, "title": "Java Collections Notes", "content_type": "document" },
+      { "id": 2, "title": "Spring Boot Tutorial", "content_type": "video" }
+    ]
+  }
+]
+
+--------------------------------------------------------------------------------
+PAGE 6: Settings Page (#settings)
+Endpoint: GET /api/profile/ and GET /api/settings/stats/
+--------------------------------------------------------------------------------
+Response Payload:
+{
+  "user": {
+    "name": "Om Sultane",
+    "email": "om@example.com",
+    "bio": "Computer Science student building DigitalVault as a semester project.",
+    "avatar_initial": "O"
+  },
+  "preferences": {
+    "theme": "light",
+    "view_density": "comfortable",
+    "default_sort": "recent",
+    "show_recent_dashboard": true,
+    "show_favorites_dashboard": true
+  },
+  "storage_stats": {
+    "total": 12,
+    "stored": 7,
+    "external": 5,
+    "favorites": 5,
+    "categories": 6
+  }
+}
+
+
+================================================================================
+8. CRUD OPERATIONS BREAKDOWN
+================================================================================
+CREATE:
+- Register student user: auth_user + user_profiles row
+- Add Stored Document / Image: Upload file to /media/ + insert row
+- Add Note: Insert title + note_body (Markdown text)
+- Add External Resource: Insert title + url + platform metadata
+- Create Category: Insert name + slug + icon + accent_class
+- Create Tag: Insert on-demand when user adds new chip
+
+READ:
+- Fetch paginated & filtered content (title, category, type, tags, sort)
+- Fetch single item details (with related items calculation)
+- Fetch favorites list
+- Fetch categories list with preview cards
+- Fetch dashboard aggregated statistics
+- Fetch user profile & UI preferences
+- Export complete JSON workspace snapshot
+
+UPDATE:
+- Edit content metadata (title, category, tags, description, notes)
+- Quick-toggle favorite status (is_favorite = NOT is_favorite)
+- Update revisit status ('to-revisit' -> 'in-progress' -> 'revisited')
+- Edit profile (name, email, bio, avatar letter)
+- Update preferences (theme, view density, sort)
+- Change account password (secure PBKDF2 re-hash)
+
+DELETE:
+- Delete single content item (+ delete uploaded file from media disk)
+- Delete category (content items remain safe with category_id = NULL)
+- Clear all content for user (bulk delete scoped to user)
+
+
+================================================================================
+9. DJANGO REST FRAMEWORK (DRF) API ENDPOINT SPECIFICATION
+================================================================================
+
+HTTP   | URL Path                         | Purpose                       | Request Data (Body/Query)       | Auth Required?
+-------+----------------------------------+-------------------------------+---------------------------------+---------------
+POST   | /api/auth/register/              | Create student account        | { username, email, password }   | No
+POST   | /api/auth/login/                 | User login & get token        | { username, password }          | No
+POST   | /api/auth/logout/                | Invalidate token session      | None                            | Yes (Token)
+POST   | /api/auth/change-password/       | Update account password       | { current_password, new_pass }  | Yes (Token)
+GET    | /api/profile/                    | Get user profile & settings   | None                            | Yes (Token)
+PATCH  | /api/profile/                    | Update bio or UI preferences  | { bio, theme, view_density }    | Yes (Token)
+GET    | /api/dashboard/                  | Live statistics & recents     | None                            | Yes (Token)
+GET    | /api/categories/                 | List categories + counts      | None                            | Yes (Token)
+POST   | /api/categories/                 | Create new category           | { name, icon, accent, desc }    | Yes (Token)
+DELETE | /api/categories/{id}/            | Delete category               | None                            | Yes (Token)
+GET    | /api/content/                    | Query items for My Content    | ?search=&category=&type=&sort=  | Yes (Token)
+POST   | /api/content/                    | Create content (Doc/Note/URL) | multipart/form-data or JSON     | Yes (Token)
+GET    | /api/content/{id}/               | Detailed item view            | None                            | Yes (Token)
+PATCH  | /api/content/{id}/               | Edit existing item            | Partial fields to update        | Yes (Token)
+DELETE | /api/content/{id}/               | Delete content item           | None                            | Yes (Token)
+POST   | /api/content/{id}/toggle-fav/    | Toggle favorite state         | None                            | Yes (Token)
+PATCH  | /api/content/{id}/status/        | Update revisit status         | { revisit_status: "revisited" } | Yes (Token)
+POST   | /api/content/clear-all/          | Delete all user content       | None                            | Yes (Token)
+GET    | /api/content/export/             | Download full JSON backup     | None                            | Yes (Token)
+
+
+================================================================================
+10. SAMPLE DATABASE RECORDS (EXECUTABLE SQL INSERT SCRIPT)
+================================================================================
+Run these SQL queries directly in MySQL Workbench or phpMyAdmin to populate demo data:
+
+-- 1. Insert 2 Users (Passwords are mock hashes)
+INSERT INTO auth_user (id, username, email, password, is_superuser, is_staff, is_active, date_joined) VALUES
+(1, 'om', 'om@example.com', 'pbkdf2_sha256$mock_hash_om', 0, 0, 1, '2026-09-01 10:00:00'),
+(2, 'priya', 'priya@example.com', 'pbkdf2_sha256$mock_hash_priya', 0, 0, 1, '2026-09-02 11:00:00');
+
+-- 2. Insert User Profiles
+INSERT INTO user_profiles (id, user_id, bio, avatar_initial, theme, view_density, default_sort, show_recent_dashboard, show_favorites_dashboard) VALUES
+(1, 1, 'Computer Science student building DigitalVault as a semester project.', 'O', 'light', 'comfortable', 'recent', 1, 1),
+(2, 2, 'Final year student studying Cloud Engineering and DevOps.', 'P', 'dark', 'compact', 'recent', 1, 1);
+
+-- 3. Insert Categories for User 1
+INSERT INTO categories (id, user_id, name, slug, icon, accent_class, description, created_at) VALUES
+(1, 1, 'Coding', 'coding', 'code', 'cat-coding', 'Code snippets, tutorials, backend frameworks, and scripts', '2026-09-05 12:00:00'),
+(2, 1, 'Study', 'study', 'book-open', 'cat-study', 'Academic coursework, DSA sheets, exam notes, and guides', '2026-09-05 12:05:00'),
+(3, 1, 'Career', 'career', 'briefcase', 'cat-career', 'Resumes, interview preparation, system design, and job leads', '2026-09-05 12:10:00');
+
+-- 4. Insert Tags for User 1
+INSERT INTO tags (id, user_id, name) VALUES
+(1, 1, 'java'),
+(2, 1, 'dsa'),
+(3, 1, 'backend'),
+(4, 1, 'spring-boot'),
+(5, 1, 'system-design'),
+(6, 1, 'ui');
+
+-- 5. Stored Documents (2 items)
+INSERT INTO content_items (id, user_id, category_id, title, content_type, storage_type, description, file, file_name, file_size, is_favorite, revisit_status, created_at, updated_at) VALUES
+(1, 1, 1, 'Java Collections Notes', 'document', 'stored', 'Important concepts and examples for Java Collections framework including List, Set, and Map internals.', 'uploads/2026/09/Java_Collections_Guide.pdf', 'Java_Collections_Mastery_Guide.pdf', 1845000, 1, 'to-revisit', '2026-09-26 09:00:00', '2026-09-26 09:00:00'),
+(2, 1, 2, 'Operating Systems Architecture Summary', 'document', 'stored', 'Virtual memory paging, process scheduling algorithms, and deadlock conditions.', 'uploads/2026/09/OS_Cheatsheet.pdf', 'OS_Semester_Summary.pdf', 940000, 0, 'to-revisit', '2026-09-24 14:00:00', '2026-09-24 14:00:00');
+
+-- 6. Stored Images (2 items)
+INSERT INTO content_items (id, user_id, category_id, title, content_type, storage_type, description, file, file_name, file_size, is_favorite, revisit_status, created_at, updated_at) VALUES
+(3, 1, 1, 'Database ER Diagram Draft', 'image', 'stored', 'Entity-relationship schema for semester database project showing user, content, and category associations.', 'uploads/2026/09/er_diagram.png', 'DigitalVault_ERD_v1.png', 1450000, 1, 'revisited', '2026-09-23 15:30:00', '2026-09-23 15:30:00'),
+(4, 1, 3, 'System Architecture Flowchart', 'image', 'stored', 'High level architecture displaying frontend SPA connecting via REST to Django and MySQL.', 'uploads/2026/09/sys_arch.png', 'Architecture_Diagram.png', 1120000, 0, 'to-revisit', '2026-09-22 11:20:00', '2026-09-22 11:20:00');
+
+-- 7. Stored Notes (2 items)
+INSERT INTO content_items (id, user_id, category_id, title, content_type, storage_type, description, note_body, is_favorite, revisit_status, created_at, updated_at) VALUES
+(5, 1, 1, 'Spring Boot Learning Notes', 'note', 'stored', 'Personal study notes breaking down Spring Boot core architecture and essential annotations.', '# Spring Boot Core Architecture\n\n- @RestController\n- @Service\n- @Repository', 1, 'in-progress', '2026-09-25 16:00:00', '2026-09-26 08:30:00'),
+(6, 1, 3, 'System Design Primer Notes', 'note', 'stored', 'Key takeaways covering Caching strategies, Load Balancing, and CAP Theorem trade-offs.', '# Scalability Notes\n\nHorizontal scaling distributes requests across multiple stateless servers behind Nginx.', 1, 'to-revisit', '2026-09-20 18:00:00', '2026-09-21 09:15:00');
+
+-- 8. External Resources (3 items)
+INSERT INTO content_items (id, user_id, category_id, title, content_type, storage_type, description, url, platform, resource_type, why_saved, is_favorite, revisit_status, created_at, updated_at) VALUES
+(7, 1, 1, 'Spring Boot REST API Tutorial', 'video', 'external', 'Comprehensive video walkthrough on building production-ready REST controllers with JPA.', 'https://www.youtube.com/watch?v=9SGDpanrc8U', 'YouTube', 'YouTube Video', 'Good explanation of controllers. Revisit when writing Django ViewSets.', 1, 'to-revisit', '2026-09-25 10:00:00', '2026-09-25 10:00:00'),
+(8, 1, 1, 'Django REST Framework Documentation', 'link', 'external', 'Official reference documentation for DRF Serializers, ViewSets, and Permissions.', 'https://www.django-rest-framework.org/', 'Django', 'Documentation', 'Essential documentation for building our semester backend.', 0, 'in-progress', '2026-09-24 16:45:00', '2026-09-24 16:45:00'),
+(9, 1, 3, 'Awesome System Design GitHub Repo', 'link', 'external', 'Curated collection of resources for learning how to design large scale systems.', 'https://github.com/donnemartin/system-design-primer', 'GitHub', 'GitHub Repository', 'Great reference for interview prep and system design questions.', 0, 'to-revisit', '2026-09-21 13:00:00', '2026-09-21 13:00:00');
+
+-- 9. Content Tags Associations
+INSERT INTO content_tags (content_id, tag_id) VALUES
+(1, 1), (1, 2), (1, 3),  -- Java Collections -> java, dsa, backend
+(5, 1), (5, 4), (5, 3),  -- Spring Boot Notes -> java, spring-boot, backend
+(7, 1), (7, 4), (7, 3),  -- Video Tutorial -> java, spring-boot, backend
+(6, 5), (9, 5);          -- System Design notes & repo -> system-design
+
+
+================================================================================
+11. AUTHENTICATION & MULTI-TENANT USER ISOLATION
+================================================================================
+Student projects often suffer from data leakage between users. To prevent User A
+from seeing or deleting User B's content:
+
+1. Token Authentication:
+   - Use DRF's built-in TokenAuthentication (`rest_framework.authentication.TokenAuthentication`).
+   - Every API request from JavaScript sends: `Authorization: Token <key>`.
+
+2. QuerySet Row-Level Filtering:
+   - In Django ViewSets, NEVER do `ContentItem.objects.all()`.
+   - ALWAYS override `get_queryset()`:
+     ```python
+     def get_queryset(self):
+         return ContentItem.objects.filter(user=self.request.user)
+     ```
+
+3. Automatic User Injection:
+   - In ViewSets, inject `user` on creation so the frontend cannot fake ownership:
+     ```python
+     def perform_create(self, serializer):
+         serializer.save(user=self.request.user)
+     ```
+
+
+================================================================================
+12. SYSTEM ARCHITECTURE & 10-STEP IMPLEMENTATION ROADMAP
+================================================================================
+
+--------------------------------------------------------------------------------
+ARCHITECTURE DIAGRAM
+--------------------------------------------------------------------------------
+┌─────────────────────────────────────────────────────────────┐
+│                 FRONTEND SPA (Existing UI)                  │
+│       HTML5 · CSS3 Design Tokens · Vanilla JavaScript       │
+│   (Dashboard, My Content, Add Content, Details, Settings)   │
+└──────────────────────────────┬──────────────────────────────┘
+                               │ HTTP / JSON (fetch / Axios)
+                               │ Header: Authorization: Token <key>
+┌──────────────────────────────▼──────────────────────────────┐
+│                  DJANGO REST FRAMEWORK (DRF)                │
+│   - URL Routing (DefaultRouter)                             │
+│   - Permission Classes (IsAuthenticated)                    │
+│   - ViewSets with request.user QuerySet scoping             │
+│   - ModelSerializers (Validation & JSON formatting)         │
+└──────────────────────────────┬──────────────────────────────┘
+                               │ Python ORM Queries
+┌──────────────────────────────▼──────────────────────────────┐
+│                    DATABASE (MySQL 8.0)                     │
+│   Tables: auth_user, user_profiles, categories,             │
+│           tags, content_items, content_tags                 │
+└─────────────────────────────────────────────────────────────┘
+
+--------------------------------------------------------------------------------
+10-STEP IMPLEMENTATION PLAN FOR BACKEND DEVELOPER
+--------------------------------------------------------------------------------
+Step 1: Set up Python virtual environment and install dependencies:
+        pip install django djangorestframework django-cors-headers mysqlclient pillow
+
+Step 2: Configure MySQL connection and CORS in settings.py:
+        - Add 'rest_framework', 'rest_framework.authtoken', 'corsheaders', 'core'
+        - Configure DATABASES with MySQL credentials
+        - Configure MEDIA_URL = '/media/' and MEDIA_ROOT
+
+Step 3: Build models in core/models.py:
+        - UserProfile (1:1 with User)
+        - Category
+        - Tag
+        - ContentItem (Unified model)
+
+Step 4: Create and apply migrations:
+        python manage.py makemigrations
+        python manage.py migrate
+
+Step 5: Run sample SQL insert script (Section 10) to verify database data.
+
+Step 6: Build DRF Serializers in core/serializers.py:
+        - UserSerializer, UserProfileSerializer
+        - CategorySerializer (with item count annotation)
+        - ContentItemSerializer (supporting file upload & JSON)
+
+Step 7: Build API ViewSets in core/views.py with strict request.user scoping.
+
+Step 8: Register API routes in core/urls.py using DRF's DefaultRouter.
+
+Step 9: Test endpoints using Postman or Swagger/DRF web browsable interface:
+        - Register user & receive token
+        - Fetch categories & content items
+        - Upload a test document & test favorite toggle
+
+Step 10: Connect Existing Frontend:
+         - In js/data.js, replace mock arrays with fetch() calls pointing to
+           http://127.0.0.1:8000/api/
+         - Store authentication token in localStorage.getItem('dv_auth_token')
+================================================================================
+END OF SPECIFICATION FILE
+================================================================================
