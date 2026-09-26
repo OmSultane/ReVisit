@@ -179,6 +179,60 @@ document.addEventListener('DOMContentLoaded', () => {
     closeDetailsModalFooterBtn: document.getElementById('closeDetailsModalFooterBtn'),
     openFullPageDetailsBtn: document.getElementById('openFullPageDetailsBtn'),
 
+    // Settings View Elements
+    settingsView: document.getElementById('settingsView'),
+    navSettings: document.getElementById('navSettings'),
+    userProfileWidget: document.getElementById('userProfileWidget'),
+    settingsAvatarDisplay: document.getElementById('settingsAvatarDisplay'),
+    settingsAvatarEditBtn: document.getElementById('settingsAvatarEditBtn'),
+    settingsProfileName: document.getElementById('settingsProfileName'),
+    settingsProfileEmail: document.getElementById('settingsProfileEmail'),
+    settingsProfileBioPreview: document.getElementById('settingsProfileBioPreview'),
+    editProfileSideBtn: document.getElementById('editProfileSideBtn'),
+    settingsSideStatTotal: document.getElementById('settingsSideStatTotal'),
+    settingsSideStatFavs: document.getElementById('settingsSideStatFavs'),
+    settingsSideStatCats: document.getElementById('settingsSideStatCats'),
+    editProfileToggleBtn: document.getElementById('editProfileToggleBtn'),
+    profileViewMode: document.getElementById('profileViewMode'),
+    profileViewName: document.getElementById('profileViewName'),
+    profileViewEmail: document.getElementById('profileViewEmail'),
+    profileViewBio: document.getElementById('profileViewBio'),
+    profileEditForm: document.getElementById('profileEditForm'),
+    profileNameInput: document.getElementById('profileNameInput'),
+    profileEmailInput: document.getElementById('profileEmailInput'),
+    profileBioInput: document.getElementById('profileBioInput'),
+    cancelProfileEditBtn: document.getElementById('cancelProfileEditBtn'),
+    saveProfileBtn: document.getElementById('saveProfileBtn'),
+    themeToggleGroup: document.getElementById('themeToggleGroup'),
+    themeBtnLight: document.getElementById('themeBtnLight'),
+    themeBtnDark: document.getElementById('themeBtnDark'),
+    viewDensitySelect: document.getElementById('viewDensitySelect'),
+    defaultSortSelect: document.getElementById('defaultSortSelect'),
+    prefShowRecentDashboard: document.getElementById('prefShowRecentDashboard'),
+    prefShowFavoritesDashboard: document.getElementById('prefShowFavoritesDashboard'),
+    settingsStatTotal: document.getElementById('settingsStatTotal'),
+    settingsStatStored: document.getElementById('settingsStatStored'),
+    settingsStatExternal: document.getElementById('settingsStatExternal'),
+    settingsStatFavorites: document.getElementById('settingsStatFavorites'),
+    settingsStatCategories: document.getElementById('settingsStatCategories'),
+    accountEditProfileBtn: document.getElementById('accountEditProfileBtn'),
+    accountChangePasswordBtn: document.getElementById('accountChangePasswordBtn'),
+    accountLogoutBtn: document.getElementById('accountLogoutBtn'),
+
+    // Change Password Modal Elements
+    changePasswordModal: document.getElementById('changePasswordModal'),
+    closeChangePasswordModalBtn: document.getElementById('closeChangePasswordModalBtn'),
+    cancelChangePasswordBtn: document.getElementById('cancelChangePasswordBtn'),
+    changePasswordForm: document.getElementById('changePasswordForm'),
+    currentPasswordInput: document.getElementById('currentPasswordInput'),
+    newPasswordInput: document.getElementById('newPasswordInput'),
+    confirmPasswordInput: document.getElementById('confirmPasswordInput'),
+    passwordError: document.getElementById('passwordError'),
+
+    // Data & Privacy Elements
+    exportDataBtn: document.getElementById('exportDataBtn'),
+    clearAllDataBtn: document.getElementById('clearAllDataBtn'),
+
     // Toast Container
     toastContainer: document.getElementById('toastContainer')
   };
@@ -266,6 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (elements.contentDetailsView) elements.contentDetailsView.classList.add('hidden');
     if (elements.categoriesView) elements.categoriesView.classList.add('hidden');
     if (elements.favoritesView) elements.favoritesView.classList.add('hidden');
+    if (elements.settingsView) elements.settingsView.classList.add('hidden');
 
     elements.sidebarNavLinks.forEach(link => link.classList.remove('active'));
 
@@ -297,6 +352,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if (elements.favoritesView) elements.favoritesView.classList.remove('hidden');
       if (elements.navFavorites) elements.navFavorites.classList.add('active');
       renderFavoritesPage();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (viewName === 'settings') {
+      if (elements.settingsView) elements.settingsView.classList.remove('hidden');
+      if (elements.navSettings) elements.navSettings.classList.add('active');
+      renderSettingsPage();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
       // Default: dashboard
@@ -339,6 +399,8 @@ document.addEventListener('DOMContentLoaded', () => {
       switchView('favorites');
     } else if (lowerHash === '#categories') {
       switchView('categories');
+    } else if (lowerHash === '#settings') {
+      switchView('settings');
     } else {
       switchView('dashboard');
     }
@@ -1115,6 +1177,30 @@ document.addEventListener('DOMContentLoaded', () => {
   // ==========================================================================
   const renderRecentContent = (onlyFavorites = false) => {
     if (!elements.contentGrid) return;
+
+    // Check content preference: Show recently added content on dashboard
+    const prefShowRecent = localStorage.getItem('dv_pref_show_recent') !== 'false';
+    if (!prefShowRecent && !onlyFavorites) {
+      if (elements.contentCountBadge) {
+        elements.contentCountBadge.textContent = 'Hidden by preference';
+      }
+      elements.contentGrid.innerHTML = `
+        <div class="empty-state" style="grid-column: 1 / -1; padding: 2.5rem 1.5rem;">
+          <div class="empty-state-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+              <line x1="1" y1="1" x2="23" y2="23"/>
+            </svg>
+          </div>
+          <h4 class="empty-state-title">Recently Added Content is Hidden</h4>
+          <p class="empty-state-desc">You turned off "Show recently added content on dashboard" in your preferences.</p>
+          <div class="empty-state-actions">
+            <a href="#settings" class="btn btn-secondary btn-sm">Open Settings</a>
+          </div>
+        </div>
+      `;
+      return;
+    }
 
     const items = window.dataStore.filterItems({
       search: state.dashboardSearch,
@@ -2057,6 +2143,377 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ==========================================================================
+  // Settings & Profile Management Layer
+  // ==========================================================================
+  const getProfileData = () => {
+    try {
+      const saved = localStorage.getItem('dv_user_profile');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return {
+      name: 'Om Sultane',
+      email: 'om@example.com',
+      bio: 'Computer Science student building DigitalVault as a semester project.',
+      avatarInitial: 'O'
+    };
+  };
+
+  const saveProfileData = (profile) => {
+    try {
+      localStorage.setItem('dv_user_profile', JSON.stringify(profile));
+    } catch (e) {}
+    updateProfileUI(profile);
+  };
+
+  const updateProfileUI = (profile) => {
+    const initial = (profile.name || 'O').trim().charAt(0).toUpperCase();
+
+    if (elements.settingsProfileName) elements.settingsProfileName.textContent = profile.name;
+    if (elements.settingsProfileEmail) elements.settingsProfileEmail.textContent = profile.email;
+    if (elements.settingsAvatarDisplay) elements.settingsAvatarDisplay.textContent = initial;
+    if (elements.settingsProfileBioPreview) elements.settingsProfileBioPreview.textContent = profile.bio;
+
+    if (elements.profileViewName) elements.profileViewName.textContent = profile.name;
+    if (elements.profileViewEmail) elements.profileViewEmail.textContent = profile.email;
+    if (elements.profileViewBio) elements.profileViewBio.textContent = profile.bio;
+
+    if (elements.profileNameInput) elements.profileNameInput.value = profile.name;
+    if (elements.profileEmailInput) elements.profileEmailInput.value = profile.email;
+    if (elements.profileBioInput) elements.profileBioInput.value = profile.bio;
+
+    // Synchronize Topbar & Sidebar Footer profile widgets
+    const sidebarUserName = document.querySelector('#userProfileWidget .user-name');
+    const sidebarUserEmail = document.querySelector('#userProfileWidget .user-email');
+    const sidebarAvatar = document.querySelector('#userProfileWidget .avatar');
+    if (sidebarUserName) sidebarUserName.textContent = profile.name.split(' ')[0] || profile.name;
+    if (sidebarUserEmail) sidebarUserEmail.textContent = profile.email;
+    if (sidebarAvatar) sidebarAvatar.textContent = initial;
+
+    const topbarName = document.querySelector('.topbar-username');
+    const topbarAvatar = document.querySelector('.user-avatar-btn .avatar');
+    if (topbarName) topbarName.textContent = profile.name.split(' ')[0] || profile.name;
+    if (topbarAvatar) topbarAvatar.textContent = initial;
+  };
+
+  const applyTheme = (themeName) => {
+    const root = document.documentElement;
+    if (themeName === 'dark') {
+      root.setAttribute('data-theme', 'dark');
+      localStorage.setItem('dv_theme', 'dark');
+      if (elements.themeBtnDark) elements.themeBtnDark.classList.add('active');
+      if (elements.themeBtnLight) elements.themeBtnLight.classList.remove('active');
+    } else {
+      root.removeAttribute('data-theme');
+      localStorage.setItem('dv_theme', 'light');
+      if (elements.themeBtnLight) elements.themeBtnLight.classList.add('active');
+      if (elements.themeBtnDark) elements.themeBtnDark.classList.remove('active');
+    }
+  };
+
+  const applyDensity = (density) => {
+    localStorage.setItem('dv_view_density', density);
+    if (density === 'compact') {
+      document.body.classList.add('density-compact');
+    } else {
+      document.body.classList.remove('density-compact');
+    }
+  };
+
+  // Render Settings View
+  const renderSettingsPage = () => {
+    const allItems = window.dataStore.items || [];
+    const total = allItems.length;
+    const stored = allItems.filter(i => i.storageType === 'stored' || ['document', 'image', 'note'].includes(i.type)).length;
+    const external = allItems.filter(i => i.storageType === 'external' || ['video', 'link'].includes(i.type)).length;
+    const favorites = allItems.filter(i => i.isFavorite).length;
+    const categoriesCount = window.dataStore.getCategories().length;
+
+    // Storage & Content Statistics Section
+    if (elements.settingsStatTotal) elements.settingsStatTotal.textContent = total;
+    if (elements.settingsStatStored) elements.settingsStatStored.textContent = stored;
+    if (elements.settingsStatExternal) elements.settingsStatExternal.textContent = external;
+    if (elements.settingsStatFavorites) elements.settingsStatFavorites.textContent = favorites;
+    if (elements.settingsStatCategories) elements.settingsStatCategories.textContent = categoriesCount;
+
+    // Profile Card Mini Stats
+    if (elements.settingsSideStatTotal) elements.settingsSideStatTotal.textContent = total;
+    if (elements.settingsSideStatFavs) elements.settingsSideStatFavs.textContent = favorites;
+    if (elements.settingsSideStatCats) elements.settingsSideStatCats.textContent = categoriesCount;
+
+    // Profile Data
+    const profile = getProfileData();
+    updateProfileUI(profile);
+
+    // Theme state
+    const currentTheme = localStorage.getItem('dv_theme') || 'light';
+    if (currentTheme === 'dark') {
+      if (elements.themeBtnDark) elements.themeBtnDark.classList.add('active');
+      if (elements.themeBtnLight) elements.themeBtnLight.classList.remove('active');
+    } else {
+      if (elements.themeBtnLight) elements.themeBtnLight.classList.add('active');
+      if (elements.themeBtnDark) elements.themeBtnDark.classList.remove('active');
+    }
+
+    // View Density & Default Sort
+    const density = localStorage.getItem('dv_view_density') || 'comfortable';
+    if (elements.viewDensitySelect) elements.viewDensitySelect.value = density;
+
+    const defaultSort = localStorage.getItem('dv_default_sort') || 'recent';
+    if (elements.defaultSortSelect) elements.defaultSortSelect.value = defaultSort;
+
+    // Content Preferences toggles
+    const showRecent = localStorage.getItem('dv_pref_show_recent') !== 'false';
+    if (elements.prefShowRecentDashboard) elements.prefShowRecentDashboard.checked = showRecent;
+
+    const showFavs = localStorage.getItem('dv_pref_show_favs') !== 'false';
+    if (elements.prefShowFavoritesDashboard) elements.prefShowFavoritesDashboard.checked = showFavs;
+  };
+
+  // Initialize Settings Page Event Listeners
+  const initSettingsPage = () => {
+    // 1. Theme Switcher
+    if (elements.themeBtnLight) {
+      elements.themeBtnLight.addEventListener('click', () => {
+        applyTheme('light');
+        showToast('Switched to Light theme');
+      });
+    }
+    if (elements.themeBtnDark) {
+      elements.themeBtnDark.addEventListener('click', () => {
+        applyTheme('dark');
+        showToast('Switched to Dark theme');
+      });
+    }
+
+    // 2. Profile Edit Toggle
+    const openProfileEdit = () => {
+      if (elements.profileViewMode) elements.profileViewMode.classList.add('hidden');
+      if (elements.profileEditForm) elements.profileEditForm.classList.remove('hidden');
+      if (elements.editProfileToggleBtn) elements.editProfileToggleBtn.classList.add('hidden');
+      const profile = getProfileData();
+      if (elements.profileNameInput) elements.profileNameInput.value = profile.name;
+      if (elements.profileEmailInput) elements.profileEmailInput.value = profile.email;
+      if (elements.profileBioInput) elements.profileBioInput.value = profile.bio;
+      setTimeout(() => {
+        if (elements.profileNameInput) elements.profileNameInput.focus();
+      }, 50);
+    };
+
+    const closeProfileEdit = () => {
+      if (elements.profileEditForm) elements.profileEditForm.classList.add('hidden');
+      if (elements.profileViewMode) elements.profileViewMode.classList.remove('hidden');
+      if (elements.editProfileToggleBtn) elements.editProfileToggleBtn.classList.remove('hidden');
+    };
+
+    if (elements.editProfileToggleBtn) elements.editProfileToggleBtn.addEventListener('click', openProfileEdit);
+    if (elements.editProfileSideBtn) elements.editProfileSideBtn.addEventListener('click', openProfileEdit);
+    if (elements.accountEditProfileBtn) {
+      elements.accountEditProfileBtn.addEventListener('click', () => {
+        openProfileEdit();
+        if (elements.profileEditForm) {
+          elements.profileEditForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      });
+    }
+
+    if (elements.cancelProfileEditBtn) elements.cancelProfileEditBtn.addEventListener('click', closeProfileEdit);
+
+    if (elements.profileEditForm) {
+      elements.profileEditForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = elements.profileNameInput ? elements.profileNameInput.value.trim() : '';
+        const email = elements.profileEmailInput ? elements.profileEmailInput.value.trim() : '';
+        const bio = elements.profileBioInput ? elements.profileBioInput.value.trim() : '';
+
+        if (!name || !email) {
+          showToast('Please provide your name and email');
+          return;
+        }
+
+        const updatedProfile = {
+          name,
+          email,
+          bio: bio || 'No bio provided.',
+          avatarInitial: name.charAt(0).toUpperCase()
+        };
+
+        saveProfileData(updatedProfile);
+        closeProfileEdit();
+        showToast('Profile updated successfully');
+      });
+    }
+
+    // Avatar Initial Edit Shortcut
+    if (elements.settingsAvatarEditBtn) {
+      elements.settingsAvatarEditBtn.addEventListener('click', () => {
+        const profile = getProfileData();
+        const customInitial = prompt('Enter avatar initial letter:', profile.avatarInitial || profile.name.charAt(0));
+        if (customInitial && customInitial.trim()) {
+          profile.avatarInitial = customInitial.trim().charAt(0).toUpperCase();
+          saveProfileData(profile);
+          showToast(`Avatar updated to "${profile.avatarInitial}"`);
+        }
+      });
+    }
+
+    // 3. View Density & Sort Selectors
+    if (elements.viewDensitySelect) {
+      elements.viewDensitySelect.addEventListener('change', (e) => {
+        applyDensity(e.target.value);
+        showToast(`Density set to ${e.target.value}`);
+      });
+    }
+
+    if (elements.defaultSortSelect) {
+      elements.defaultSortSelect.addEventListener('change', (e) => {
+        localStorage.setItem('dv_default_sort', e.target.value);
+        state.librarySort = e.target.value;
+        showToast(`Default sort updated`);
+      });
+    }
+
+    // 4. Content Preference Toggles
+    if (elements.prefShowRecentDashboard) {
+      elements.prefShowRecentDashboard.addEventListener('change', (e) => {
+        localStorage.setItem('dv_pref_show_recent', e.target.checked ? 'true' : 'false');
+        showToast(e.target.checked ? 'Recently added content enabled on Dashboard' : 'Recently added content hidden on Dashboard');
+        renderRecentContent();
+      });
+    }
+
+    if (elements.prefShowFavoritesDashboard) {
+      elements.prefShowFavoritesDashboard.addEventListener('change', (e) => {
+        localStorage.setItem('dv_pref_show_favs', e.target.checked ? 'true' : 'false');
+        showToast(e.target.checked ? 'Favorites enabled on Dashboard' : 'Favorites hidden on Dashboard');
+      });
+    }
+
+    // 5. Account Actions: Change Password Modal
+    const openChangePasswordModal = () => {
+      if (elements.changePasswordModal) {
+        elements.changePasswordModal.classList.add('active');
+        document.body.style.overflow = 'hidden';
+        if (elements.passwordError) {
+          elements.passwordError.style.display = 'none';
+          elements.passwordError.textContent = '';
+        }
+        if (elements.currentPasswordInput) {
+          elements.currentPasswordInput.value = '';
+          setTimeout(() => elements.currentPasswordInput.focus(), 50);
+        }
+        if (elements.newPasswordInput) elements.newPasswordInput.value = '';
+        if (elements.confirmPasswordInput) elements.confirmPasswordInput.value = '';
+      }
+    };
+
+    const closeChangePasswordModal = () => {
+      if (elements.changePasswordModal) {
+        elements.changePasswordModal.classList.remove('active');
+        document.body.style.overflow = '';
+      }
+    };
+
+    if (elements.accountChangePasswordBtn) elements.accountChangePasswordBtn.addEventListener('click', openChangePasswordModal);
+    if (elements.closeChangePasswordModalBtn) elements.closeChangePasswordModalBtn.addEventListener('click', closeChangePasswordModal);
+    if (elements.cancelChangePasswordBtn) elements.cancelChangePasswordBtn.addEventListener('click', closeChangePasswordModal);
+
+    if (elements.changePasswordModal) {
+      elements.changePasswordModal.addEventListener('click', (e) => {
+        if (e.target === elements.changePasswordModal) closeChangePasswordModal();
+      });
+    }
+
+    if (elements.changePasswordForm) {
+      elements.changePasswordForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const currentPass = elements.currentPasswordInput ? elements.currentPasswordInput.value : '';
+        const newPass = elements.newPasswordInput ? elements.newPasswordInput.value : '';
+        const confirmPass = elements.confirmPasswordInput ? elements.confirmPasswordInput.value : '';
+
+        if (!currentPass) {
+          showPasswordError('Please enter your current password.');
+          return;
+        }
+        if (newPass.length < 6) {
+          showPasswordError('New password must be at least 6 characters.');
+          return;
+        }
+        if (newPass !== confirmPass) {
+          showPasswordError('Passwords do not match. Please re-enter.');
+          return;
+        }
+
+        closeChangePasswordModal();
+        showToast('Password changed successfully');
+      });
+    }
+
+    const showPasswordError = (msg) => {
+      if (elements.passwordError) {
+        elements.passwordError.textContent = msg;
+        elements.passwordError.style.display = 'block';
+      }
+    };
+
+    // 6. Account Actions: Log Out (UI-Only)
+    if (elements.accountLogoutBtn) {
+      elements.accountLogoutBtn.addEventListener('click', () => {
+        if (confirm('Are you sure you want to sign out of this session?')) {
+          showToast('Signed out of demo session. Welcome back, Om!');
+          setTimeout(() => {
+            window.location.hash = 'dashboard';
+          }, 600);
+        }
+      });
+    }
+
+    // 7. Data & Privacy: Export JSON
+    if (elements.exportDataBtn) {
+      elements.exportDataBtn.addEventListener('click', () => {
+        const backupData = {
+          exportDate: new Date().toISOString(),
+          version: '1.0.0-beta',
+          appName: 'DigitalVault',
+          user: getProfileData(),
+          categories: window.dataStore.getCategories(),
+          items: window.dataStore.items
+        };
+
+        const jsonString = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(backupData, null, 2));
+        const downloadAnchor = document.createElement('a');
+        downloadAnchor.setAttribute('href', jsonString);
+        downloadAnchor.setAttribute('download', `digitalvault_export_${Date.now()}.json`);
+        document.body.appendChild(downloadAnchor);
+        downloadAnchor.click();
+        downloadAnchor.remove();
+
+        showToast('Exported DigitalVault backup JSON file');
+      });
+    }
+
+    // 8. Data & Privacy: Clear All Data
+    if (elements.clearAllDataBtn) {
+      elements.clearAllDataBtn.addEventListener('click', () => {
+        const confirmed = confirm('WARNING: Are you sure you want to permanently delete all your content? This cannot be undone.');
+        if (confirmed) {
+          window.dataStore.items = [];
+          window.dataStore.notify();
+          renderSettingsPage();
+          showToast('All saved content has been cleared');
+        }
+      });
+    }
+
+    // 9. Sidebar User Profile Widget navigates to Settings
+    if (elements.userProfileWidget) {
+      elements.userProfileWidget.style.cursor = 'pointer';
+      elements.userProfileWidget.addEventListener('click', () => {
+        window.location.hash = 'settings';
+      });
+    }
+  };
+
+  // ==========================================================================
   // Toast Notification System
   // ==========================================================================
   const showToast = (message) => {
@@ -2095,15 +2552,30 @@ document.addEventListener('DOMContentLoaded', () => {
       renderCategoriesPage();
     } else if (state.currentView === 'favorites') {
       renderFavoritesPage();
+    } else if (state.currentView === 'settings') {
+      renderSettingsPage();
     }
   });
 
   // ==========================================================================
   // Initialize Page
   // ==========================================================================
+  // Apply saved theme and density on initial startup
+  const initialTheme = localStorage.getItem('dv_theme') || 'light';
+  applyTheme(initialTheme);
+
+  const initialDensity = localStorage.getItem('dv_view_density') || 'comfortable';
+  applyDensity(initialDensity);
+
+  const initialSort = localStorage.getItem('dv_default_sort') || 'recent';
+  state.librarySort = initialSort;
+  if (elements.librarySortSelect) elements.librarySortSelect.value = initialSort;
+
+  updateProfileUI(getProfileData());
   updateGreeting();
   populateCategoryDropdowns();
   renderIconPicker();
   updateSidebarBadges();
+  initSettingsPage();
   handleRoute();
 });

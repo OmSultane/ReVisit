@@ -647,7 +647,405 @@
           </section>
         </div>
 
-        <!-- VIEW 6: FAVORITES PAGE VIEW -->
+        <!-- VIEW 6: SETTINGS PAGE VIEW -->
+        <div id="settingsView" class="page-view hidden">
+          <!-- 1. Header -->
+          <section class="welcome-section" aria-label="Settings Header">
+            <div class="welcome-text">
+              <h1 class="welcome-title">Settings</h1>
+              <p class="welcome-subtitle">Manage your account and application preferences.</p>
+            </div>
+          </section>
+
+          <!-- 2. Settings Layout -->
+          <div class="settings-layout">
+
+            <!-- LEFT: Profile Card -->
+            <aside class="settings-sidebar-card">
+              <div class="settings-profile-card">
+                <div class="settings-avatar-wrapper">
+                  <div class="settings-avatar" id="settingsAvatarDisplay">O</div>
+                  <button type="button" class="settings-avatar-edit-btn" id="settingsAvatarEditBtn" title="Change avatar initial" aria-label="Change avatar initial">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
+                    </svg>
+                  </button>
+                </div>
+                <div class="settings-profile-info">
+                  <div class="settings-profile-name" id="settingsProfileName">Om Sultane</div>
+                  <div class="settings-profile-email" id="settingsProfileEmail">om@example.com</div>
+                  <span class="settings-role-badge">Personal Workspace</span>
+                </div>
+
+                <div class="settings-profile-bio-preview" id="settingsProfileBioPreview">
+                  Computer Science student building DigitalVault as a semester project.
+                </div>
+
+                <button type="button" class="btn btn-secondary btn-sm" id="editProfileSideBtn" style="width: 100%; justify-content: center; margin-top: 0.5rem;">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                  <span>Edit Profile</span>
+                </button>
+
+                <!-- Mini Stats Bar in Card -->
+                <div class="settings-profile-stats">
+                  <div class="settings-profile-stat">
+                    <span class="settings-stat-value" id="settingsSideStatTotal">0</span>
+                    <span class="settings-stat-label">Total</span>
+                  </div>
+                  <div class="settings-profile-stat-divider"></div>
+                  <div class="settings-profile-stat">
+                    <span class="settings-stat-value" id="settingsSideStatFavs">0</span>
+                    <span class="settings-stat-label">Favorites</span>
+                  </div>
+                  <div class="settings-profile-stat-divider"></div>
+                  <div class="settings-profile-stat">
+                    <span class="settings-stat-value" id="settingsSideStatCats">0</span>
+                    <span class="settings-stat-label">Categories</span>
+                  </div>
+                </div>
+              </div>
+            </aside>
+
+            <!-- RIGHT: Settings Panels -->
+            <div class="settings-panels">
+
+              <!-- PANEL 1: Profile Information & Edit -->
+              <div class="settings-panel">
+                <div class="settings-panel-header">
+                  <div class="settings-panel-title-wrap">
+                    <div class="settings-panel-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    </div>
+                    <h2 class="settings-panel-title">Profile</h2>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-sm" id="editProfileToggleBtn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                    <span>Edit Profile</span>
+                  </button>
+                </div>
+                <div class="settings-panel-body">
+                  <!-- View Mode -->
+                  <div id="profileViewMode">
+                    <div class="settings-info-grid">
+                      <div class="settings-info-item">
+                        <span class="settings-info-label">Full Name</span>
+                        <span class="settings-info-value" id="profileViewName">Om Sultane</span>
+                      </div>
+                      <div class="settings-info-item">
+                        <span class="settings-info-label">Email Address</span>
+                        <span class="settings-info-value" id="profileViewEmail">om@example.com</span>
+                      </div>
+                      <div class="settings-info-item settings-info-item--full">
+                        <span class="settings-info-label">Short Profile Information</span>
+                        <span class="settings-info-value" id="profileViewBio">Computer Science student building DigitalVault as a semester project.</span>
+                      </div>
+                    </div>
+                  </div>
+                  <!-- Edit Mode (hidden by default) -->
+                  <form class="settings-edit-form hidden" id="profileEditForm" novalidate>
+                    <div class="form-row">
+                      <div class="form-group">
+                        <label class="form-label" for="profileNameInput">Full Name</label>
+                        <input type="text" id="profileNameInput" class="form-input" value="Om Sultane" placeholder="Your full name" required>
+                      </div>
+                      <div class="form-group">
+                        <label class="form-label" for="profileEmailInput">Email Address</label>
+                        <input type="email" id="profileEmailInput" class="form-input" value="om@example.com" placeholder="your@email.com" required>
+                      </div>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="profileBioInput">Short Profile Information</label>
+                      <textarea id="profileBioInput" class="form-textarea" style="min-height:75px;" placeholder="Tell us about yourself or your workspace...">Computer Science student building DigitalVault as a semester project.</textarea>
+                    </div>
+                    <div class="settings-form-actions">
+                      <button type="button" class="btn btn-secondary btn-sm" id="cancelProfileEditBtn">Cancel</button>
+                      <button type="submit" class="btn btn-primary btn-sm" id="saveProfileBtn">Save Changes</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+
+              <!-- PANEL 2: Preferences (Appearance & Content) -->
+              <div class="settings-panel">
+                <div class="settings-panel-header">
+                  <div class="settings-panel-title-wrap">
+                    <div class="settings-panel-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    </div>
+                    <h2 class="settings-panel-title">Preferences</h2>
+                  </div>
+                </div>
+                <div class="settings-panel-body">
+                  <!-- Appearance Subheading -->
+                  <div class="settings-subheading">Appearance</div>
+
+                  <!-- Theme Toggle -->
+                  <div class="settings-pref-row">
+                    <div class="settings-pref-info">
+                      <span class="settings-pref-label">Application Theme</span>
+                      <span class="settings-pref-desc">Switch between Light and Dark mode. Persists across visits.</span>
+                    </div>
+                    <div class="settings-theme-btns" id="themeToggleGroup" role="group" aria-label="Theme selection">
+                      <button type="button" class="settings-theme-btn active" data-theme="light" id="themeBtnLight">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                        Light
+                      </button>
+                      <button type="button" class="settings-theme-btn" data-theme="dark" id="themeBtnDark">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                        Dark
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- View Density -->
+                  <div class="settings-pref-row">
+                    <div class="settings-pref-info">
+                      <span class="settings-pref-label">Card View Density</span>
+                      <span class="settings-pref-desc">Choose between comfortable spacing or compact card layouts.</span>
+                    </div>
+                    <select class="form-select" id="viewDensitySelect" style="width: auto; min-width: 140px;">
+                      <option value="comfortable" selected>Comfortable</option>
+                      <option value="compact">Compact</option>
+                    </select>
+                  </div>
+
+                  <!-- Default Sort -->
+                  <div class="settings-pref-row">
+                    <div class="settings-pref-info">
+                      <span class="settings-pref-label">Default Content Sort</span>
+                      <span class="settings-pref-desc">Default ordering applied when viewing the library.</span>
+                    </div>
+                    <select class="form-select" id="defaultSortSelect" style="width: auto; min-width: 160px;">
+                      <option value="recent" selected>Recently Added</option>
+                      <option value="oldest">Oldest First</option>
+                      <option value="alpha-asc">A → Z</option>
+                      <option value="alpha-desc">Z → A</option>
+                    </select>
+                  </div>
+
+                  <!-- Content Preferences Subheading -->
+                  <div class="settings-subheading" style="margin-top: 1.25rem;">Content Preferences</div>
+
+                  <!-- Toggle: Show Recently Added on Dashboard -->
+                  <div class="settings-pref-row">
+                    <div class="settings-pref-info">
+                      <span class="settings-pref-label">Show recently added content on dashboard</span>
+                      <span class="settings-pref-desc">Display your most recent items on the main dashboard view.</span>
+                    </div>
+                    <label class="toggle-switch">
+                      <input type="checkbox" id="prefShowRecentDashboard" checked>
+                      <span class="toggle-slider"></span>
+                    </label>
+                  </div>
+
+                  <!-- Toggle: Show Favorites on Dashboard -->
+                  <div class="settings-pref-row">
+                    <div class="settings-pref-info">
+                      <span class="settings-pref-label">Show favorites on dashboard</span>
+                      <span class="settings-pref-desc">Include quick shortcuts and favorite items on the dashboard.</span>
+                    </div>
+                    <label class="toggle-switch">
+                      <input type="checkbox" id="prefShowFavoritesDashboard" checked>
+                      <span class="toggle-slider"></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- PANEL 3: Storage & Content Statistics -->
+              <div class="settings-panel">
+                <div class="settings-panel-header">
+                  <div class="settings-panel-title-wrap">
+                    <div class="settings-panel-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                    </div>
+                    <h2 class="settings-panel-title">Storage &amp; Content Statistics</h2>
+                  </div>
+                </div>
+                <div class="settings-panel-body">
+                  <p class="settings-panel-desc">A live overview of all stored assets and external links tracked in your workspace.</p>
+                  
+                  <div class="settings-stats-grid">
+                    <!-- Total Content -->
+                    <div class="settings-stat-card">
+                      <div class="settings-stat-card-header">
+                        <div class="settings-stat-icon-wrap stat-icon-blue">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                        </div>
+                        <span class="settings-stat-card-badge">Total</span>
+                      </div>
+                      <div class="settings-stat-number" id="settingsStatTotal">0</div>
+                      <div class="settings-stat-caption">Total Content Items</div>
+                    </div>
+
+                    <!-- Stored Content -->
+                    <div class="settings-stat-card">
+                      <div class="settings-stat-card-header">
+                        <div class="settings-stat-icon-wrap stat-icon-emerald">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                        </div>
+                        <span class="settings-stat-card-badge stat-badge-emerald">Local</span>
+                      </div>
+                      <div class="settings-stat-number" id="settingsStatStored">0</div>
+                      <div class="settings-stat-caption">Stored Content (Files/Notes)</div>
+                    </div>
+
+                    <!-- External Resources -->
+                    <div class="settings-stat-card">
+                      <div class="settings-stat-card-header">
+                        <div class="settings-stat-icon-wrap stat-icon-purple">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                        </div>
+                        <span class="settings-stat-card-badge stat-badge-purple">External</span>
+                      </div>
+                      <div class="settings-stat-number" id="settingsStatExternal">0</div>
+                      <div class="settings-stat-caption">External Resources (Links/Videos)</div>
+                    </div>
+
+                    <!-- Favorites -->
+                    <div class="settings-stat-card">
+                      <div class="settings-stat-card-header">
+                        <div class="settings-stat-icon-wrap stat-icon-amber">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                        </div>
+                        <span class="settings-stat-card-badge stat-badge-amber">Starred</span>
+                      </div>
+                      <div class="settings-stat-number" id="settingsStatFavorites">0</div>
+                      <div class="settings-stat-caption">Favorites</div>
+                    </div>
+
+                    <!-- Categories -->
+                    <div class="settings-stat-card">
+                      <div class="settings-stat-card-header">
+                        <div class="settings-stat-icon-wrap stat-icon-cyan">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                        </div>
+                        <span class="settings-stat-card-badge stat-badge-cyan">Buckets</span>
+                      </div>
+                      <div class="settings-stat-number" id="settingsStatCategories">0</div>
+                      <div class="settings-stat-caption">Categories</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- PANEL 4: Account Actions -->
+              <div class="settings-panel">
+                <div class="settings-panel-header">
+                  <div class="settings-panel-title-wrap">
+                    <div class="settings-panel-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    </div>
+                    <h2 class="settings-panel-title">Account</h2>
+                  </div>
+                </div>
+                <div class="settings-panel-body">
+                  <div class="settings-pref-row">
+                    <div class="settings-pref-info">
+                      <span class="settings-pref-label">Profile Credentials</span>
+                      <span class="settings-pref-desc">Update your display identity and bio in this workspace.</span>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" id="accountEditProfileBtn">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                      <span>Edit Profile</span>
+                    </button>
+                  </div>
+
+                  <div class="settings-pref-row">
+                    <div class="settings-pref-info">
+                      <span class="settings-pref-label">Security &amp; Password</span>
+                      <span class="settings-pref-desc">Change your account password or access key.</span>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" id="accountChangePasswordBtn">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                      <span>Change Password</span>
+                    </button>
+                  </div>
+
+                  <div class="settings-pref-row">
+                    <div class="settings-pref-info">
+                      <span class="settings-pref-label">Session Management</span>
+                      <span class="settings-pref-desc">Sign out of this session on your current device.</span>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" id="accountLogoutBtn" style="color: var(--accent-rose-text); border-color: var(--accent-rose-border);">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                      <span>Log Out</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- PANEL 5: Data & Privacy -->
+              <div class="settings-panel">
+                <div class="settings-panel-header">
+                  <div class="settings-panel-title-wrap">
+                    <div class="settings-panel-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    </div>
+                    <h2 class="settings-panel-title">Data &amp; Privacy</h2>
+                  </div>
+                </div>
+                <div class="settings-panel-body">
+                  <div class="settings-pref-row">
+                    <div class="settings-pref-info">
+                      <span class="settings-pref-label">Export My Data</span>
+                      <span class="settings-pref-desc">Download a complete JSON snapshot containing all your saved items and categories.</span>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" id="exportDataBtn">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      <span>Export JSON</span>
+                    </button>
+                  </div>
+                  <div class="settings-pref-row settings-pref-row--danger">
+                    <div class="settings-pref-info">
+                      <span class="settings-pref-label settings-pref-label--danger">Clear All Content</span>
+                      <span class="settings-pref-desc">Permanently delete all saved items from local storage. This action cannot be undone.</span>
+                    </div>
+                    <button type="button" class="btn btn-danger btn-sm" id="clearAllDataBtn">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                      <span>Clear All Data</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- PANEL 6: About -->
+              <div class="settings-panel">
+                <div class="settings-panel-header">
+                  <div class="settings-panel-title-wrap">
+                    <div class="settings-panel-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    </div>
+                    <h2 class="settings-panel-title">About DigitalVault</h2>
+                  </div>
+                </div>
+                <div class="settings-panel-body">
+                  <div class="settings-about-grid">
+                    <div class="settings-about-item">
+                      <span class="settings-about-label">Version</span>
+                      <span class="settings-about-value">1.0.0-beta</span>
+                    </div>
+                    <div class="settings-about-item">
+                      <span class="settings-about-label">Architecture</span>
+                      <span class="settings-about-value">Single Page App (SPA)</span>
+                    </div>
+                    <div class="settings-about-item">
+                      <span class="settings-about-label">Project</span>
+                      <span class="settings-about-value">College Semester Project</span>
+                    </div>
+                    <div class="settings-about-item">
+                      <span class="settings-about-label">Backend Roadmap</span>
+                      <span class="settings-about-value">Python · Django · DRF · MySQL</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW 7: FAVORITES PAGE VIEW -->
         <div id="favoritesView" class="page-view hidden">
           <!-- 1. Header -->
           <section class="welcome-section" aria-label="Favorites Header">
@@ -822,6 +1220,48 @@
           <span>Open Full Page View →</span>
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       Change Password Modal Dialog
+       ==================================================================== -->
+  <div class="modal-overlay" id="changePasswordModal" role="dialog" aria-modal="true" aria-labelledby="changePasswordModalTitle">
+    <div class="modal-dialog" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="changePasswordModalTitle">Change Password</h3>
+        <button class="modal-close-btn" id="closeChangePasswordModalBtn" aria-label="Close dialog">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <form class="modal-form" id="changePasswordForm" novalidate>
+        <div class="form-group">
+          <label class="form-label" for="currentPasswordInput">Current Password</label>
+          <input type="password" id="currentPasswordInput" class="form-input" placeholder="••••••••" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="newPasswordInput">New Password</label>
+          <input type="password" id="newPasswordInput" class="form-input" placeholder="Minimum 6 characters" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="confirmPasswordInput">Confirm New Password</label>
+          <input type="password" id="confirmPasswordInput" class="form-input" placeholder="Re-enter new password" required>
+          <div class="form-error-msg" id="passwordError" style="display: none; margin-top: 0.35rem;"></div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="cancelChangePasswordBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="savePasswordBtn">
+            <span>Update Password</span>
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 
