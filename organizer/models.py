@@ -1,0 +1,212 @@
+import os
+from django.db import models
+from django.contrib.auth.models import User
+
+
+class UserProfile(models.Model):
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name='profile'
+    )
+    bio = models.TextField(blank=True)
+    avatar_initial = models.CharField(max_length=1, blank=True)
+    theme = models.CharField(max_length=20, default='light')
+    view_density = models.CharField(max_length=20, default='comfortable')
+    default_sort = models.CharField(max_length=50, default='newest')
+    show_recent_dashboard = models.BooleanField(default=True)
+    show_favorites_dashboard = models.BooleanField(default=True)
+
+    def __str__(self):
+        return self.user.username
+
+
+class Category(models.Model):
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='categories'
+    )
+    name = models.CharField(max_length=100)
+    slug = models.SlugField(max_length=100, blank=True)
+    icon = models.CharField(max_length=50, blank=True)
+    accent_class = models.CharField(max_length=50, blank=True)
+    description = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'name'],
+                name='unique_category_per_user'
+            )
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self.slug and self.name:
+            from django.utils.text import slugify
+            self.slug = slugify(self.name)
+        if not self.icon:
+            self.icon = 'folder-git'
+        if not self.accent_class:
+            self.accent_class = 'cat-coding'
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.name
+
+
+class Tag(models.Model):
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='tags'
+    )
+    name = models.CharField(max_length=100)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'name'],
+                name='unique_tag_per_user'
+            )
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class Content(models.Model):
+
+    CONTENT_TYPES = [
+        ('document', 'Document'),
+        ('image', 'Image'),
+        ('video', 'Video'),
+        ('note', 'Note'),
+        ('link', 'Link'),
+    ]
+
+    STORAGE_TYPES = [
+        ('stored', 'Stored'),
+        ('external', 'External'),
+    ]
+
+    REVISIT_STATUSES = [
+        ('to-revisit', 'To Revisit'),
+        ('in-progress', 'In Progress'),
+        ('revisited', 'Revisited'),
+    ]
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='contents'
+    )
+
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='contents'
+    )
+
+    tags = models.ManyToManyField(
+        Tag,
+        blank=True,
+        related_name='contents'
+    )
+
+    title = models.CharField(max_length=200)
+
+    content_type = models.CharField(
+        max_length=20,
+        choices=CONTENT_TYPES
+    )
+
+    storage_type = models.CharField(
+        max_length=20,
+        choices=STORAGE_TYPES,
+        default='stored'
+    )
+
+    description = models.TextField(blank=True)
+
+    url = models.URLField(
+        blank=True,
+        null=True
+    )
+
+    file = models.FileField(
+        upload_to='content/',
+        blank=True,
+        null=True
+    )
+
+    file_name = models.CharField(
+        max_length=255,
+        blank=True
+    )
+
+    file_size = models.BigIntegerField(
+        null=True,
+        blank=True
+    )
+
+    note_body = models.TextField(
+        blank=True,
+        null=True
+    )
+
+    platform = models.CharField(
+        max_length=100,
+        blank=True
+    )
+
+    resource_type = models.CharField(
+        max_length=100,
+        blank=True
+    )
+
+    why_saved = models.TextField(
+        blank=True
+    )
+
+    revisit_status = models.CharField(
+        max_length=20,
+        choices=REVISIT_STATUSES,
+        default='to-revisit'
+    )
+
+    is_favorite = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, *args, **kwargs):
+        if self.file:
+            self.storage_type = 'stored'
+
+            if not self.file_name:
+                self.file_name = os.path.basename(self.file.name)
+
+            if not self.file_size:
+                try:
+                    self.file_size = self.file.size
+                except Exception:
+                    pass
+
+        elif self.url:
+            self.storage_type = 'external'
+
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.file:
+            if os.path.isfile(self.file.path):
+                os.remove(self.file.path)
+
+        super().delete(*args, **kwargs)
+
+    def __str__(self):
+        return self.title

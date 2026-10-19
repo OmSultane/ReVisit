@@ -1,0 +1,532 @@
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.models import User
+from django.db.models import Q
+from django.utils import timezone
+from django.http import FileResponse
+
+from rest_framework import viewsets, filters, status
+from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.decorators import api_view, permission_classes, action
+from rest_framework.response import Response
+from rest_framework.authtoken.models import Token
+
+from .models import UserProfile, Category, Tag, Content
+from .serializers import (
+    UserProfileSerializer,
+    CategorySerializer,
+    TagSerializer,
+    ContentSerializer,
+    RegisterSerializer
+)
+
+
+DEFAULT_STARTER_CATEGORIES = [
+    {
+        'name': 'Coding',
+        'icon': 'code',
+        'accent_class': 'cat-coding',
+        'description': 'Code snippets, tutorials, backend frameworks, and scripts'
+    },
+    {
+        'name': 'Study',
+        'icon': 'book-open',
+        'accent_class': 'cat-study',
+        'description': 'Academic coursework, DSA sheets, exam notes, and guides'
+    },
+    {
+        'name': 'Career',
+        'icon': 'briefcase',
+        'accent_class': 'cat-career',
+        'description': 'Resumes, interview preparation, system design, and job leads'
+    },
+    {
+        'name': 'Projects',
+        'icon': 'folder-git',
+        'accent_class': 'cat-projects',
+        'description': 'Project documentation, architecture diagrams, and task notes'
+    },
+    {
+        'name': 'Design',
+        'icon': 'palette',
+        'accent_class': 'cat-design',
+        'description': 'UI/UX inspiration, style guides, and design assets'
+    },
+    {
+        'name': 'Personal',
+        'icon': 'user',
+        'accent_class': 'cat-personal',
+        'description': 'Personal goals, reading lists, journals, and bookmarks'
+    }
+]
+
+
+def ensure_starter_categories(user):
+    """Seed default starter categories for user if user has none."""
+    if not user or not user.is_authenticated:
+        return
+    if not Category.objects.filter(user=user).exists():
+        for cat in DEFAULT_STARTER_CATEGORIES:
+            Category.objects.get_or_create(
+                user=user,
+                name=cat['name'],
+                defaults={
+                    'icon': cat['icon'],
+                    'accent_class': cat['accent_class'],
+                    'description': cat['description']
+                }
+            )
+
+
+class CategoryViewSet(viewsets.ModelViewSet):
+
+    queryset = Category.objects.all()
+    serializer_class = CategorySerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        if self.request.user.is_authenticated:
+            ensure_starter_categories(self.request.user)
+            return Category.objects.filter(user=self.request.user)
+        return Category.objects.none()
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+class TagViewSet(viewsets.ModelViewSet):
+
+    queryset = Tag.objects.all()
+    serializer_class = TagSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Tag.objects.filter(user=self.request.user)
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+class ContentViewSet(viewsets.ModelViewSet):
+
+    queryset = Content.objects.all()
+    serializer_class = ContentSerializer
+    permission_classes = [IsAuthenticated]
+
+    filter_backends = [filters.SearchFilter]
+    search_fields = [
+        'title',
+        'description',
+        'note_body',
+        'why_saved',
+        'platform',
+        'resource_type'
+    ]
+
+    def get_queryset(self):
+        queryset = Content.objects.filter(
+            user=self.request.user
+        )
+
+        # Search parameter (support both ?search= and ?q=)
+        search_query = self.request.query_params.get('search') or self.request.query_params.get('q')
+        if search_query:
+            q = search_query.strip()
+            queryset = queryset.filter(
+                Q(title__icontains=q) |
+                Q(description__icontains=q) |
+                Q(note_body__icontains=q) |
+                Q(why_saved__icontains=q) |
+                Q(platform__icontains=q) |
+                Q(resource_type__icontains=q) |
+                Q(tags__name__icontains=q)
+            ).distinct()
+
+        # Favorite filter (support both is_favorite and favorite)
+        is_fav = self.request.query_params.get('is_favorite') or self.request.query_params.get('favorite')
+        if is_fav in ['true', '1', 'True']:
+            queryset = queryset.filter(is_favorite=True)
+        elif is_fav in ['false', '0', 'False']:
+            queryset = queryset.filter(is_favorite=False)
+
+        # Content type filter
+        content_type = self.request.query_params.get('type') or self.request.query_params.get('content_type')
+        if content_type and content_type.lower() != 'all':
+            queryset = queryset.filter(content_type=content_type.lower())
+
+        # Storage type filter
+        storage_type = self.request.query_params.get('storage_type')
+        if storage_type and storage_type.lower() != 'all':
+            queryset = queryset.filter(storage_type=storage_type.lower())
+
+        # Category filter (by id or slug or name)
+        category = self.request.query_params.get('category')
+        if category and category.lower() != 'all':
+            if category.isdigit():
+                queryset = queryset.filter(category_id=int(category))
+            else:
+                queryset = queryset.filter(
+                    Q(category__slug__iexact=category) |
+                    Q(category__name__iexact=category)
+                )
+
+        # Tag filter
+        tag = self.request.query_params.get('tag')
+        if tag:
+            queryset = queryset.filter(tags__name__iexact=tag.strip())
+
+        # Revisit status filter
+        revisit_status = self.request.query_params.get('revisit_status')
+        if revisit_status and revisit_status.lower() != 'all':
+            queryset = queryset.filter(revisit_status=revisit_status)
+
+        # Sorting
+        sort = self.request.query_params.get('sort', 'recent')
+        if sort in ['oldest', 'date-asc']:
+            queryset = queryset.order_by('created_at')
+        elif sort in ['title', 'alpha-asc', 'a-z']:
+            queryset = queryset.order_by('title')
+        elif sort in ['alpha-desc', 'z-a']:
+            queryset = queryset.order_by('-title')
+        else:
+            queryset = queryset.order_by('-created_at')
+
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+    @action(detail=True, methods=['get'], url_path='download')
+    def download(self, request, pk=None):
+        content = self.get_object()
+
+        if not content.file:
+            return Response(
+                {'error': 'No file is attached to this content.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        try:
+            response = FileResponse(
+                content.file.open('rb'),
+                as_attachment=True,
+                filename=content.file_name or content.file.name.split('/')[-1]
+            )
+            return response
+        except FileNotFoundError:
+            return Response(
+                {'error': 'File not found.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+    @action(detail=True, methods=['post'], url_path='toggle-favorite')
+    def toggle_favorite(self, request, pk=None):
+        content = self.get_object()
+        content.is_favorite = not content.is_favorite
+        content.save(update_fields=['is_favorite'])
+        return Response({
+            'id': content.id,
+            'is_favorite': content.is_favorite,
+            'message': f"Item {'added to' if content.is_favorite else 'removed from'} favorites"
+        })
+
+    @action(detail=True, methods=['post'], url_path='toggle-fav')
+    def toggle_fav(self, request, pk=None):
+        return self.toggle_favorite(request, pk)
+
+    @action(detail=True, methods=['patch'], url_path='status')
+    def update_status(self, request, pk=None):
+        content = self.get_object()
+        new_status = request.data.get('revisit_status')
+        if new_status in dict(Content.REVISIT_STATUSES):
+            content.revisit_status = new_status
+            content.save(update_fields=['revisit_status'])
+            return Response(self.get_serializer(content).data)
+        return Response(
+            {'error': 'Invalid revisit status'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    @action(detail=False, methods=['post'], url_path='clear-all')
+    def clear_all(self, request):
+        items = Content.objects.filter(user=request.user)
+        count = items.count()
+        for item in items:
+            item.delete()
+        return Response({
+            'message': f'Successfully cleared {count} items'
+        })
+
+    @action(detail=False, methods=['get'], url_path='export')
+    def export_data(self, request):
+        items = Content.objects.filter(user=request.user)
+        categories = Category.objects.filter(user=request.user)
+        return Response({
+            'export_date': timezone.now().isoformat(),
+            'version': '1.0.0',
+            'categories': CategorySerializer(categories, many=True).data,
+            'items': ContentSerializer(
+                items,
+                many=True,
+                context={'request': request}
+            ).data
+        })
+
+
+class UserProfileViewSet(viewsets.ModelViewSet):
+
+    queryset = UserProfile.objects.all()
+    serializer_class = UserProfileSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return UserProfile.objects.filter(
+            user=self.request.user
+        )
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def dashboard(request):
+
+    ensure_starter_categories(request.user)
+
+    contents = Content.objects.filter(
+        user=request.user
+    )
+
+    categories = Category.objects.filter(
+        user=request.user
+    )
+
+    stats = {
+        'total': contents.count(),
+        'total_content': contents.count(),
+        'stored': contents.filter(storage_type='stored').count(),
+        'external': contents.filter(storage_type='external').count(),
+        'documents': contents.filter(
+            content_type='document'
+        ).count(),
+        'images': contents.filter(
+            content_type='image'
+        ).count(),
+        'videos': contents.filter(
+            content_type='video'
+        ).count(),
+        'notes': contents.filter(
+            content_type='note'
+        ).count(),
+        'links': contents.filter(
+            content_type='link'
+        ).count(),
+        'favorites': contents.filter(
+            is_favorite=True
+        ).count(),
+        'categories': categories.count(),
+        'categories_count': categories.count(),
+    }
+
+    recent_items = contents.order_by('-created_at')[:6]
+
+    data = {
+        **stats,
+        'stats': stats,
+        'categories': CategorySerializer(
+            categories,
+            many=True
+        ).data,
+        'recent_items': ContentSerializer(
+            recent_items,
+            many=True,
+            context={'request': request}
+        ).data,
+    }
+
+    return Response(data)
+
+
+@api_view(['GET', 'PATCH', 'PUT'])
+@permission_classes([IsAuthenticated])
+def user_profile_view(request):
+    profile, _ = UserProfile.objects.get_or_create(
+        user=request.user,
+        defaults={
+            'avatar_initial': request.user.username[0].upper()
+            if request.user.username else 'U'
+        }
+    )
+
+    if request.method in ['PATCH', 'PUT']:
+        if 'name' in request.data:
+            request.user.first_name = request.data['name']
+            request.user.save()
+
+        if 'email' in request.data:
+            request.user.email = request.data['email']
+            request.user.save()
+
+        serializer = UserProfileSerializer(
+            profile,
+            data=request.data,
+            partial=True
+        )
+
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    serializer = UserProfileSerializer(profile)
+    return Response(serializer.data)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def register(request):
+
+    serializer = RegisterSerializer(
+        data=request.data
+    )
+
+    if serializer.is_valid():
+
+        user = serializer.save()
+        ensure_starter_categories(user)
+
+        token, _ = Token.objects.get_or_create(
+            user=user
+        )
+
+        UserProfile.objects.get_or_create(
+            user=user,
+            defaults={
+                'avatar_initial': user.username[0].upper()
+                if user.username else 'U'
+            }
+        )
+
+        return Response(
+            {
+                'message': 'User registered successfully',
+                'token': token.key,
+                'username': user.username,
+                'email': user.email,
+                'id': user.id
+            },
+            status=status.HTTP_201_CREATED
+        )
+
+    return Response(
+        serializer.errors,
+        status=status.HTTP_400_BAD_REQUEST
+    )
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def user_login(request):
+
+    username = request.data.get('username')
+    password = request.data.get('password')
+
+    user = authenticate(
+        username=username,
+        password=password
+    )
+
+    if user is not None:
+
+        ensure_starter_categories(user)
+
+        token, _ = Token.objects.get_or_create(
+            user=user
+        )
+
+        UserProfile.objects.get_or_create(
+            user=user,
+            defaults={
+                'avatar_initial': user.username[0].upper()
+                if user.username else 'U'
+            }
+        )
+
+        return Response(
+            {
+                'message': 'Login successful',
+                'token': token.key,
+                'username': user.username,
+                'email': user.email,
+                'id': user.id
+            }
+        )
+
+    return Response(
+        {
+            'error': 'Invalid username or password'
+        },
+        status=status.HTTP_401_UNAUTHORIZED
+    )
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def user_logout(request):
+
+    try:
+        if hasattr(request.user, 'auth_token'):
+            request.user.auth_token.delete()
+    except Exception:
+        pass
+
+    logout(request)
+
+    return Response(
+        {
+            'message': 'Logout successful'
+        }
+    )
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def change_password(request):
+    user = request.user
+    current_password = request.data.get('current_password')
+    new_password = request.data.get('new_password')
+
+    if not current_password or not new_password:
+        return Response(
+            {'error': 'Current password and new password are required.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    if not user.check_password(current_password):
+        return Response(
+            {'error': 'Current password is incorrect.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    if len(new_password) < 6:
+        return Response(
+            {'error': 'New password must be at least 6 characters.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    user.set_password(new_password)
+    user.save()
+
+    Token.objects.filter(user=user).delete()
+    new_token = Token.objects.create(user=user)
+
+    return Response(
+        {
+            'message': 'Password changed successfully',
+            'token': new_token.key
+        }
+    )
