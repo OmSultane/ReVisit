@@ -20,13 +20,39 @@ from pathlib import Path
 from django.contrib import admin
 from django.conf import settings
 from django.conf.urls.static import static
-from django.http import FileResponse
+from django.http import FileResponse, Http404
 from django.urls import path, include
 from django.views.static import serve
 
 
+def get_frontend_file():
+    candidates = [
+        Path(settings.BASE_DIR) / "index.html",
+        Path(settings.BASE_DIR) / "ReVisit" / "index.html",
+        Path(settings.BASE_DIR) / "frontend" / "index.html",
+    ]
+    for p in candidates:
+        if p.is_file():
+            return p
+    return None
+
+
+def get_asset_dir(folder_name):
+    candidates = [
+        Path(settings.BASE_DIR) / folder_name,
+        Path(settings.BASE_DIR) / "ReVisit" / folder_name,
+        Path(settings.BASE_DIR) / "frontend" / folder_name,
+    ]
+    for p in candidates:
+        if p.is_dir():
+            return p
+    return Path(settings.BASE_DIR) / folder_name
+
+
 def home(request):
-    file_path = Path(settings.BASE_DIR) / "ReVisit" / "index.html"
+    file_path = get_frontend_file()
+    if not file_path:
+        raise Http404("Frontend index.html was not found.")
     return FileResponse(open(file_path, "rb"), content_type="text/html")
 
 
@@ -36,10 +62,10 @@ urlpatterns = [
     path("api/", include("organizer.urls")),
 
     path("css/<path:path>", serve, {
-        "document_root": Path(settings.BASE_DIR) / "ReVisit" / "css"
+        "document_root": get_asset_dir("css")
     }),
     path("js/<path:path>", serve, {
-        "document_root": Path(settings.BASE_DIR) / "ReVisit" / "js"
+        "document_root": get_asset_dir("js")
     }),
 ]
 
