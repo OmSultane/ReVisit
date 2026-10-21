@@ -234,7 +234,37 @@ document.addEventListener('DOMContentLoaded', () => {
     clearAllDataBtn: document.getElementById('clearAllDataBtn'),
 
     // Toast Container
-    toastContainer: document.getElementById('toastContainer')
+    toastContainer: document.getElementById('toastContainer'),
+
+    // Authentication Elements
+    loginView: document.getElementById('loginView'),
+    signupView: document.getElementById('signupView'),
+    loginForm: document.getElementById('loginForm'),
+    signupForm: document.getElementById('signupForm'),
+    loginIdentifier: document.getElementById('loginIdentifier'),
+    loginPassword: document.getElementById('loginPassword'),
+    loginSubmitBtn: document.getElementById('loginSubmitBtn'),
+    loginAlertError: document.getElementById('loginAlertError'),
+    loginAlertErrorText: document.getElementById('loginAlertErrorText'),
+    toggleLoginPasswordBtn: document.getElementById('toggleLoginPasswordBtn'),
+    fillDemoCredentialsBtn: document.getElementById('fillDemoCredentialsBtn'),
+    signupFullName: document.getElementById('signupFullName'),
+    signupUsername: document.getElementById('signupUsername'),
+    signupEmail: document.getElementById('signupEmail'),
+    signupPassword: document.getElementById('signupPassword'),
+    signupConfirmPassword: document.getElementById('signupConfirmPassword'),
+    signupSubmitBtn: document.getElementById('signupSubmitBtn'),
+    signupAlertError: document.getElementById('signupAlertError'),
+    signupAlertErrorText: document.getElementById('signupAlertErrorText'),
+    toggleSignupPasswordBtn: document.getElementById('toggleSignupPasswordBtn'),
+    toggleSignupConfirmPasswordBtn: document.getElementById('toggleSignupConfirmPasswordBtn'),
+    sidebarLogoutBtn: document.getElementById('sidebarLogoutBtn'),
+    topbarLogoutBtn: document.getElementById('topbarLogoutBtn'),
+    sidebarAvatar: document.getElementById('sidebarAvatar'),
+    sidebarUserName: document.getElementById('sidebarUserName'),
+    sidebarUserEmail: document.getElementById('sidebarUserEmail'),
+    topbarAvatar: document.getElementById('topbarAvatar'),
+    topbarUsername: document.getElementById('topbarUsername')
   };
 
   // ==========================================================================
@@ -295,11 +325,15 @@ document.addEventListener('DOMContentLoaded', () => {
   // ==========================================================================
   const updateGreeting = () => {
     const hour = new Date().getHours();
-    let greeting = 'Good morning, Om 👋';
+    const user = window.dataStore.currentUser || getProfileData();
+    const rawName = user.first_name || (user.name ? user.name.split(' ')[0] : '') || user.username || 'User';
+    const displayName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+    
+    let greeting = `Good morning, ${displayName} 👋`;
     if (hour >= 12 && hour < 17) {
-      greeting = 'Good afternoon, Om 👋';
+      greeting = `Good afternoon, ${displayName} 👋`;
     } else if (hour >= 17 || hour < 5) {
-      greeting = 'Good evening, Om 👋';
+      greeting = `Good evening, ${displayName} 👋`;
     }
     if (elements.greetingText) {
       elements.greetingText.textContent = greeting;
@@ -307,11 +341,34 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // ==========================================================================
-  // SPA View Routing (Dashboard, My Content, Add Content, Categories, Favorites)
+  // SPA View Routing (Dashboard, My Content, Add Content, Categories, Favorites, Auth)
   // ==========================================================================
   const switchView = (viewName, itemId = null) => {
+    // If unauthenticated and not going to login or signup, redirect to login
+    if (!window.dataStore.currentUser && !['login', 'signup'].includes(viewName)) {
+      if (window.location.hash !== '#login') {
+        window.location.hash = '#login';
+      }
+      viewName = 'login';
+    }
+
+    // If already authenticated and visiting login or signup, redirect to dashboard
+    if (window.dataStore.currentUser && ['login', 'signup'].includes(viewName)) {
+      if (window.location.hash !== '#dashboard') {
+        window.location.hash = '#dashboard';
+      }
+      viewName = 'dashboard';
+    }
+
     state.currentView = viewName;
     state.activeDropdownId = null;
+
+    // Toggle distraction-free full page mode for auth pages
+    if (['login', 'signup'].includes(viewName)) {
+      document.body.classList.add('auth-mode');
+    } else {
+      document.body.classList.remove('auth-mode');
+    }
 
     // Hide all views first
     if (elements.dashboardView) elements.dashboardView.classList.add('hidden');
@@ -321,10 +378,26 @@ document.addEventListener('DOMContentLoaded', () => {
     if (elements.categoriesView) elements.categoriesView.classList.add('hidden');
     if (elements.favoritesView) elements.favoritesView.classList.add('hidden');
     if (elements.settingsView) elements.settingsView.classList.add('hidden');
+    if (elements.loginView) elements.loginView.classList.add('hidden');
+    if (elements.signupView) elements.signupView.classList.add('hidden');
 
     elements.sidebarNavLinks.forEach(link => link.classList.remove('active'));
 
-    if (viewName === 'my-content') {
+    if (viewName === 'login') {
+      if (elements.loginView) elements.loginView.classList.remove('hidden');
+      if (elements.loginAlertError) elements.loginAlertError.style.display = 'none';
+      setTimeout(() => {
+        if (elements.loginIdentifier) elements.loginIdentifier.focus();
+      }, 50);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (viewName === 'signup') {
+      if (elements.signupView) elements.signupView.classList.remove('hidden');
+      if (elements.signupAlertError) elements.signupAlertError.style.display = 'none';
+      setTimeout(() => {
+        if (elements.signupFullName) elements.signupFullName.focus();
+      }, 50);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (viewName === 'my-content') {
       if (elements.myContentView) elements.myContentView.classList.remove('hidden');
       if (elements.navMyContent) elements.navMyContent.classList.add('active');
       renderMyContent();
@@ -362,6 +435,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // Default: dashboard
       if (elements.dashboardView) elements.dashboardView.classList.remove('hidden');
       if (elements.navDashboard) elements.navDashboard.classList.add('active');
+      updateGreeting();
       renderStats();
       renderCategories();
       renderRecentContent();
@@ -374,7 +448,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const rawHash = window.location.hash;
     const lowerHash = rawHash.toLowerCase();
 
-    if (lowerHash.startsWith('#content-details')) {
+    if (lowerHash === '#login') {
+      switchView('login');
+    } else if (lowerHash === '#signup') {
+      switchView('signup');
+    } else if (lowerHash.startsWith('#content-details')) {
       const queryPart = rawHash.split('?')[1] || '';
       const params = new URLSearchParams(queryPart);
       const itemId = params.get('id');
@@ -621,24 +699,26 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      try {
-        const newCat = window.dataStore.addCategory({
-          name,
-          icon: iconKey,
-          description: desc
-        });
-        closeNewCategoryModal();
-        populateCategoryDropdowns(newCat.name);
-        showToast(`Category "${newCat.name}" created!`);
-        if (state.currentView === 'categories') {
-          renderCategoriesPage();
+      (async () => {
+        try {
+          const newCat = await window.dataStore.addCategory({
+            name,
+            icon: iconKey,
+            description: desc
+          });
+          closeNewCategoryModal();
+          populateCategoryDropdowns(newCat.name);
+          showToast(`Category "${newCat.name}" saved to database!`);
+          if (state.currentView === 'categories') {
+            renderCategoriesPage();
+          }
+        } catch (err) {
+          if (elements.categoryNameError) {
+            elements.categoryNameError.textContent = err.message;
+            elements.categoryNameError.style.display = 'block';
+          }
         }
-      } catch (err) {
-        if (elements.categoryNameError) {
-          elements.categoryNameError.textContent = err.message;
-          elements.categoryNameError.style.display = 'block';
-        }
-      }
+      })();
     });
   }
 
@@ -782,6 +862,122 @@ document.addEventListener('DOMContentLoaded', () => {
     if (elements.contentDetailsModal) {
       elements.contentDetailsModal.classList.remove('active');
       document.body.style.overflow = '';
+    }
+  };
+
+  const renderContentDetails = (itemId) => {
+    if (!elements.contentDetailsWrapper) return;
+    const item = window.dataStore.getItem(itemId);
+    if (!item) {
+      elements.contentDetailsWrapper.innerHTML = `
+        <div class="empty-state" style="padding: 3rem 1rem;">
+          <h3 class="empty-title">Content not found</h3>
+          <p class="empty-desc">This item may have been deleted or moved.</p>
+          <a href="#my-content" class="btn btn-primary" style="margin-top: 1rem;">Back to Library</a>
+        </div>
+      `;
+      return;
+    }
+
+    const typeIcon = ICONS[item.type] || ICONS.document;
+    const isFav = Boolean(item.isFavorite || item.is_favorite);
+    const isExternal = item.storageType === 'external' || item.type === 'link' || item.type === 'video' || (item.url && item.type !== 'document');
+    const tagsHtml = item.tags && item.tags.length > 0
+      ? item.tags.map(tag => `<span class="tag-pill">#${escapeHtml(tag)}</span>`).join('')
+      : '<span style="color:var(--text-muted); font-size:var(--text-xs); font-style:italic;">No tags</span>';
+
+    elements.contentDetailsWrapper.innerHTML = `
+      <div style="margin-bottom: 1.5rem;">
+        <a href="#my-content" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 0.4rem;">
+          ← Back to Library
+        </a>
+      </div>
+
+      <div class="settings-panel" style="padding: 2rem;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.25rem;">
+          <div>
+            <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
+              <span class="type-badge ${item.type}">${typeIcon} ${escapeHtml(item.resourceType || item.type)}</span>
+              <span class="card-category-tag">${escapeHtml(item.category)}</span>
+              <span class="storage-badge ${isExternal ? 'external' : 'stored'}">${isExternal ? 'External' : 'Stored'}</span>
+            </div>
+            <h1 style="font-size: var(--text-2xl); font-weight: 700; color: var(--text-primary); margin: 0;">${escapeHtml(item.title)}</h1>
+          </div>
+          <button type="button" class="fav-btn ${isFav ? 'active' : ''}" id="pageDetailsFavBtn" title="Toggle favorite">
+            ${ICONS.star}
+          </button>
+        </div>
+
+        <div class="details-meta-bar" style="margin-bottom: 1.5rem;">
+          <div class="details-meta-item">
+            ${ICONS.clock}
+            <span>Saved: ${item.dateDisplay || 'Recently'}</span>
+          </div>
+          ${item.platform ? `
+            <div class="details-meta-item">
+              <span>📺 ${escapeHtml(item.platform)}</span>
+            </div>
+          ` : ''}
+        </div>
+
+        ${item.thumbnailUrl ? `
+          <div style="width: 100%; max-height: 350px; overflow: hidden; border-radius: var(--radius-lg); border: 1px solid var(--border-default); background: var(--gray-100); margin-bottom: 1.5rem;">
+            <img src="${item.thumbnailUrl}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 320px; object-fit: cover;">
+          </div>
+        ` : ''}
+
+        ${isExternal && item.url ? `
+          <div class="details-resource-banner" style="margin-bottom: 1.5rem;">
+            <div class="details-resource-left">
+              <span style="font-size: 1.4rem;">🔗</span>
+              <div>
+                <div style="font-weight: 600; font-size: var(--text-xs); color: var(--text-secondary);">Source URL</div>
+                <a href="${item.url}" target="_blank" rel="noopener noreferrer" class="details-resource-url">${escapeHtml(item.url)}</a>
+              </div>
+            </div>
+            <a href="${item.url}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+              <span>Open Link ↗</span>
+            </a>
+          </div>
+        ` : ''}
+
+        ${item.fileData ? `
+          <div class="details-file-attachment" style="margin-bottom: 1.5rem;">
+            <div style="display: flex; align-items: center; gap: 0.6rem;">
+              <span style="font-size: 1.3rem;">📎</span>
+              <div>
+                <div style="font-weight: 600; font-size: var(--text-sm);">${escapeHtml(item.fileData.name)}</div>
+                <div style="font-size: var(--text-xs); color: var(--text-muted);">${formatBytes(item.fileData.size)}</div>
+              </div>
+            </div>
+            <a href="${item.file_url || `/api/content/${item.id}/download/`}" target="_blank" class="btn btn-secondary">
+              ${ICONS.download}
+              <span>Download</span>
+            </a>
+          </div>
+        ` : ''}
+
+        <div style="margin-bottom: 1.5rem;">
+          <div style="font-size: var(--text-xs); font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-bottom: 0.5rem; letter-spacing: 0.04em;">Description & Notes</div>
+          <div class="details-content-box" style="white-space: pre-wrap;">${escapeHtml(item.noteBody || item.description || 'No additional notes provided.')}</div>
+        </div>
+
+        <div>
+          <div style="font-size: var(--text-xs); font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-bottom: 0.5rem; letter-spacing: 0.04em;">Tags</div>
+          <div class="details-tags-row">${tagsHtml}</div>
+        </div>
+      </div>
+    `;
+
+    const favBtn = document.getElementById('pageDetailsFavBtn');
+    if (favBtn) {
+      favBtn.addEventListener('click', () => {
+        const updated = window.dataStore.toggleFavorite(item.id);
+        if (updated) {
+          favBtn.classList.toggle('active', updated.isFavorite);
+          showToast(updated.isFavorite ? 'Added to Favorites' : 'Removed from Favorites');
+        }
+      });
     }
   };
 
@@ -957,7 +1153,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const id = btn.getAttribute('data-id');
         const item = window.dataStore.getItem(id);
         state.activeDropdownId = null;
-        showToast(`Preparing download for "${item ? item.title : 'file'}"...`);
+        if (item) {
+          const downloadUrl = item.file_url || `/api/content/${item.id}/download/`;
+          window.open(downloadUrl, '_blank');
+          showToast(`Downloading "${item.fileData ? item.fileData.name : item.title}"...`);
+        }
       });
     });
 
@@ -1890,38 +2090,40 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
       }
 
-      setTimeout(() => {
-        const newItem = window.dataStore.addItem({
-          title,
-          type,
-          category,
-          tags: [...addFormState.tags],
-          description: finalDesc,
-          url: finalUrl,
-          isFavorite: addFormState.isFavorite,
-          thumbnailUrl: addFormState.imagePreviewUrl || '',
-          fileData: addFormState.documentFile || addFormState.videoFile || null
-        });
+      (async () => {
+        try {
+          await window.dataStore.addItem({
+            title,
+            type,
+            category,
+            tags: [...addFormState.tags],
+            description: finalDesc,
+            url: finalUrl,
+            isFavorite: addFormState.isFavorite,
+            thumbnailUrl: addFormState.imagePreviewUrl || '',
+            fileData: addFormState.imageFile || addFormState.documentFile || addFormState.videoFile || null,
+            noteBody: elements.addNoteContent ? elements.addNoteContent.value.trim() : ''
+          });
 
-        // Reset button
-        if (elements.submitAddPageBtn) {
-          elements.submitAddPageBtn.disabled = false;
-          elements.submitAddPageBtn.innerHTML = `
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
-              <polyline points="17 21 17 13 7 13 7 21"/>
-              <polyline points="7 3 7 8 15 8"/>
-            </svg>
-            <span>Save Content</span>
-          `;
+          resetAddForm();
+          showToast('Content saved to database successfully.');
+          window.location.hash = 'my-content';
+        } catch (err) {
+          showToast(err.message || 'Error saving content to database');
+        } finally {
+          if (elements.submitAddPageBtn) {
+            elements.submitAddPageBtn.disabled = false;
+            elements.submitAddPageBtn.innerHTML = `
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                <polyline points="17 21 17 13 7 13 7 21"/>
+                <polyline points="7 3 7 8 15 8"/>
+              </svg>
+              <span>Save Content</span>
+            `;
+          }
         }
-
-        resetAddForm();
-        showToast('Content saved successfully.');
-
-        // Redirect to My Content view to see newly added item
-        window.location.hash = 'my-content';
-      }, 250);
+      })();
     });
   }
 
@@ -2128,16 +2330,22 @@ document.addEventListener('DOMContentLoaded', () => {
         : [];
 
       if (editId) {
-        const updated = window.dataStore.updateItem(editId, {
-          title,
-          type,
-          category,
-          tags,
-          description,
-          url
-        });
-        closeModal();
-        showToast(`Saved changes to "${updated.title}"`);
+        (async () => {
+          try {
+            const updated = await window.dataStore.updateItem(editId, {
+              title,
+              type,
+              category,
+              tags,
+              description,
+              url
+            });
+            closeModal();
+            showToast(`Saved changes to "${updated.title}" in database`);
+          } catch (err) {
+            showToast(err.message || 'Error updating content');
+          }
+        })();
       }
     });
   }
@@ -2146,15 +2354,25 @@ document.addEventListener('DOMContentLoaded', () => {
   // Settings & Profile Management Layer
   // ==========================================================================
   const getProfileData = () => {
+    if (window.dataStore && window.dataStore.currentUser) {
+      const u = window.dataStore.currentUser;
+      const computedName = u.name || `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.username || 'User';
+      return {
+        name: computedName,
+        email: u.email || '',
+        bio: u.bio || 'DigitalVault workspace.',
+        avatarInitial: u.avatar_initial || (computedName[0] || 'U').toUpperCase()
+      };
+    }
     try {
       const saved = localStorage.getItem('dv_user_profile');
       if (saved) return JSON.parse(saved);
     } catch (e) {}
     return {
-      name: 'Om Sultane',
-      email: 'om@example.com',
-      bio: 'Computer Science student building DigitalVault as a semester project.',
-      avatarInitial: 'O'
+      name: 'User',
+      email: '',
+      bio: 'DigitalVault workspace.',
+      avatarInitial: 'U'
     };
   };
 
@@ -2163,36 +2381,46 @@ document.addEventListener('DOMContentLoaded', () => {
       localStorage.setItem('dv_user_profile', JSON.stringify(profile));
     } catch (e) {}
     updateProfileUI(profile);
+
+    // Save profile updates to SQLite via Django REST API
+    window.dataStore.apiFetch('/api/profile/', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        name: profile.name,
+        email: profile.email,
+        bio: profile.bio
+      })
+    }).catch(err => console.warn('Could not save profile to backend:', err));
   };
 
   const updateProfileUI = (profile) => {
-    const initial = (profile.name || 'O').trim().charAt(0).toUpperCase();
+    if (!profile) profile = getProfileData();
+    const name = profile.name || profile.username || 'User';
+    const email = profile.email || '';
+    const bio = profile.bio || '';
+    const initial = (profile.avatar_initial || profile.avatarInitial || name[0] || 'U').trim().toUpperCase();
 
-    if (elements.settingsProfileName) elements.settingsProfileName.textContent = profile.name;
-    if (elements.settingsProfileEmail) elements.settingsProfileEmail.textContent = profile.email;
+    if (elements.settingsProfileName) elements.settingsProfileName.textContent = name;
+    if (elements.settingsProfileEmail) elements.settingsProfileEmail.textContent = email;
     if (elements.settingsAvatarDisplay) elements.settingsAvatarDisplay.textContent = initial;
-    if (elements.settingsProfileBioPreview) elements.settingsProfileBioPreview.textContent = profile.bio;
+    if (elements.settingsProfileBioPreview) elements.settingsProfileBioPreview.textContent = bio;
 
-    if (elements.profileViewName) elements.profileViewName.textContent = profile.name;
-    if (elements.profileViewEmail) elements.profileViewEmail.textContent = profile.email;
-    if (elements.profileViewBio) elements.profileViewBio.textContent = profile.bio;
+    if (elements.profileViewName) elements.profileViewName.textContent = name;
+    if (elements.profileViewEmail) elements.profileViewEmail.textContent = email;
+    if (elements.profileViewBio) elements.profileViewBio.textContent = bio;
 
-    if (elements.profileNameInput) elements.profileNameInput.value = profile.name;
-    if (elements.profileEmailInput) elements.profileEmailInput.value = profile.email;
-    if (elements.profileBioInput) elements.profileBioInput.value = profile.bio;
+    if (elements.profileNameInput) elements.profileNameInput.value = name;
+    if (elements.profileEmailInput) elements.profileEmailInput.value = email;
+    if (elements.profileBioInput) elements.profileBioInput.value = bio;
 
     // Synchronize Topbar & Sidebar Footer profile widgets
-    const sidebarUserName = document.querySelector('#userProfileWidget .user-name');
-    const sidebarUserEmail = document.querySelector('#userProfileWidget .user-email');
-    const sidebarAvatar = document.querySelector('#userProfileWidget .avatar');
-    if (sidebarUserName) sidebarUserName.textContent = profile.name.split(' ')[0] || profile.name;
-    if (sidebarUserEmail) sidebarUserEmail.textContent = profile.email;
-    if (sidebarAvatar) sidebarAvatar.textContent = initial;
+    const shortName = name.split(' ')[0] || name;
+    if (elements.sidebarUserName) elements.sidebarUserName.textContent = shortName;
+    if (elements.sidebarUserEmail) elements.sidebarUserEmail.textContent = email;
+    if (elements.sidebarAvatar) elements.sidebarAvatar.textContent = initial;
 
-    const topbarName = document.querySelector('.topbar-username');
-    const topbarAvatar = document.querySelector('.user-avatar-btn .avatar');
-    if (topbarName) topbarName.textContent = profile.name.split(' ')[0] || profile.name;
-    if (topbarAvatar) topbarAvatar.textContent = initial;
+    if (elements.topbarUsername) elements.topbarUsername.textContent = shortName;
+    if (elements.topbarAvatar) elements.topbarAvatar.textContent = initial;
   };
 
   const applyTheme = (themeName) => {
@@ -2424,7 +2652,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (elements.changePasswordForm) {
-      elements.changePasswordForm.addEventListener('submit', (e) => {
+      elements.changePasswordForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const currentPass = elements.currentPasswordInput ? elements.currentPasswordInput.value : '';
         const newPass = elements.newPasswordInput ? elements.newPasswordInput.value : '';
@@ -2443,8 +2671,30 @@ document.addEventListener('DOMContentLoaded', () => {
           return;
         }
 
-        closeChangePasswordModal();
-        showToast('Password changed successfully');
+        try {
+          const res = await window.dataStore.apiFetch('/api/auth/change-password/', {
+            method: 'POST',
+            body: JSON.stringify({
+              current_password: currentPass,
+              new_password: newPass
+            })
+          });
+
+          if (res.ok) {
+            const data = await res.json();
+            if (data.token) {
+              window.dataStore.token = data.token;
+              localStorage.setItem('dv_auth_token', data.token);
+            }
+            closeChangePasswordModal();
+            showToast('Password updated in database successfully');
+          } else {
+            const err = await res.json().catch(() => ({}));
+            showPasswordError(err.error || 'Failed to update password');
+          }
+        } catch (err) {
+          showPasswordError(err.message || 'Error updating password');
+        }
       });
     }
 
@@ -2455,51 +2705,39 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     };
 
-    // 6. Account Actions: Log Out (UI-Only)
+    // 6. Account Actions: Log Out
     if (elements.accountLogoutBtn) {
-      elements.accountLogoutBtn.addEventListener('click', () => {
-        if (confirm('Are you sure you want to sign out of this session?')) {
-          showToast('Signed out of demo session. Welcome back, Om!');
-          setTimeout(() => {
-            window.location.hash = 'dashboard';
-          }, 600);
-        }
-      });
+      elements.accountLogoutBtn.addEventListener('click', () => performLogout());
     }
 
     // 7. Data & Privacy: Export JSON
     if (elements.exportDataBtn) {
-      elements.exportDataBtn.addEventListener('click', () => {
-        const backupData = {
-          exportDate: new Date().toISOString(),
-          version: '1.0.0-beta',
-          appName: 'DigitalVault',
-          user: getProfileData(),
-          categories: window.dataStore.getCategories(),
-          items: window.dataStore.items
-        };
+      elements.exportDataBtn.addEventListener('click', async () => {
+        try {
+          const backupData = await window.dataStore.exportData();
+          const jsonString = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(backupData, null, 2));
+          const downloadAnchor = document.createElement('a');
+          downloadAnchor.setAttribute('href', jsonString);
+          downloadAnchor.setAttribute('download', `digitalvault_export_${Date.now()}.json`);
+          document.body.appendChild(downloadAnchor);
+          downloadAnchor.click();
+          downloadAnchor.remove();
 
-        const jsonString = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(backupData, null, 2));
-        const downloadAnchor = document.createElement('a');
-        downloadAnchor.setAttribute('href', jsonString);
-        downloadAnchor.setAttribute('download', `digitalvault_export_${Date.now()}.json`);
-        document.body.appendChild(downloadAnchor);
-        downloadAnchor.click();
-        downloadAnchor.remove();
-
-        showToast('Exported DigitalVault backup JSON file');
+          showToast('Exported DigitalVault backup from SQLite database');
+        } catch (e) {
+          showToast('Failed to export data from database');
+        }
       });
     }
 
     // 8. Data & Privacy: Clear All Data
     if (elements.clearAllDataBtn) {
-      elements.clearAllDataBtn.addEventListener('click', () => {
+      elements.clearAllDataBtn.addEventListener('click', async () => {
         const confirmed = confirm('WARNING: Are you sure you want to permanently delete all your content? This cannot be undone.');
         if (confirmed) {
-          window.dataStore.items = [];
-          window.dataStore.notify();
+          await window.dataStore.clearAll();
           renderSettingsPage();
-          showToast('All saved content has been cleared');
+          showToast('All saved content has been cleared from SQLite database');
         }
       });
     }
@@ -2511,6 +2749,171 @@ document.addEventListener('DOMContentLoaded', () => {
         window.location.hash = 'settings';
       });
     }
+  };
+
+  // ==========================================================================
+  // Authentication Forms & Session Handlers
+  // ==========================================================================
+  const performLogout = async () => {
+    if (confirm('Are you sure you want to sign out of this session?')) {
+      await window.dataStore.logout();
+      showToast('Signed out successfully.');
+      window.location.hash = '#login';
+    }
+  };
+
+  const initAuthForms = () => {
+    // 1. Password visibility toggles
+    if (elements.toggleLoginPasswordBtn && elements.loginPassword) {
+      elements.toggleLoginPasswordBtn.addEventListener('click', () => {
+        const isPass = elements.loginPassword.type === 'password';
+        elements.loginPassword.type = isPass ? 'text' : 'password';
+      });
+    }
+
+    if (elements.toggleSignupPasswordBtn && elements.signupPassword) {
+      elements.toggleSignupPasswordBtn.addEventListener('click', () => {
+        const isPass = elements.signupPassword.type === 'password';
+        elements.signupPassword.type = isPass ? 'text' : 'password';
+      });
+    }
+
+    if (elements.toggleSignupConfirmPasswordBtn && elements.signupConfirmPassword) {
+      elements.toggleSignupConfirmPasswordBtn.addEventListener('click', () => {
+        const isPass = elements.signupConfirmPassword.type === 'password';
+        elements.signupConfirmPassword.type = isPass ? 'text' : 'password';
+      });
+    }
+
+    // 2. Demo credentials auto-fill
+    if (elements.fillDemoCredentialsBtn) {
+      elements.fillDemoCredentialsBtn.addEventListener('click', () => {
+        if (elements.loginIdentifier) elements.loginIdentifier.value = 'om';
+        if (elements.loginPassword) elements.loginPassword.value = 'password123';
+      });
+    }
+
+    // 3. Login form submission
+    if (elements.loginForm) {
+      elements.loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const identifier = elements.loginIdentifier ? elements.loginIdentifier.value.trim() : '';
+        const password = elements.loginPassword ? elements.loginPassword.value : '';
+
+        if (!identifier || !password) {
+          showLoginError('Please enter both your username/email and password.');
+          return;
+        }
+
+        const submitBtn = elements.loginSubmitBtn;
+        const originalText = submitBtn ? submitBtn.innerHTML : 'Sign In';
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.innerHTML = '<span>Signing In...</span>';
+        }
+
+        try {
+          const user = await window.dataStore.login({ identifier, password });
+          if (elements.loginAlertError) elements.loginAlertError.style.display = 'none';
+          updateProfileUI(user);
+          updateGreeting();
+          showToast(`Welcome back, ${user.first_name || user.username}!`);
+          window.location.hash = '#dashboard';
+        } catch (err) {
+          showLoginError(err.message || 'Invalid username/email or password.');
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalText;
+          }
+        }
+      });
+    }
+
+    const showLoginError = (msg) => {
+      if (elements.loginAlertError && elements.loginAlertErrorText) {
+        elements.loginAlertErrorText.textContent = msg;
+        elements.loginAlertError.style.display = 'flex';
+      }
+    };
+
+    // 4. Signup form submission
+    if (elements.signupForm) {
+      elements.signupForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fullName = elements.signupFullName ? elements.signupFullName.value.trim() : '';
+        const username = elements.signupUsername ? elements.signupUsername.value.trim() : '';
+        const email = elements.signupEmail ? elements.signupEmail.value.trim() : '';
+        const password = elements.signupPassword ? elements.signupPassword.value : '';
+        const confirmPassword = elements.signupConfirmPassword ? elements.signupConfirmPassword.value : '';
+
+        if (!username) {
+          showSignupError('Username is required.');
+          return;
+        }
+
+        if (!email) {
+          showSignupError('Email address is required.');
+          return;
+        }
+
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(email)) {
+          showSignupError('Please provide a valid email address.');
+          return;
+        }
+
+        if (password.length < 8) {
+          showSignupError('Password must be at least 8 characters long.');
+          return;
+        }
+
+        if (password !== confirmPassword) {
+          showSignupError('Passwords do not match. Please re-enter.');
+          return;
+        }
+
+        const submitBtn = elements.signupSubmitBtn;
+        const originalText = submitBtn ? submitBtn.innerHTML : 'Create Account';
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.innerHTML = '<span>Creating Account...</span>';
+        }
+
+        try {
+          const user = await window.dataStore.signup({
+            full_name: fullName,
+            username,
+            email,
+            password,
+            confirm_password: confirmPassword
+          });
+          if (elements.signupAlertError) elements.signupAlertError.style.display = 'none';
+          updateProfileUI(user);
+          updateGreeting();
+          showToast(`Welcome to DigitalVault, ${user.first_name || user.username}!`);
+          window.location.hash = '#dashboard';
+        } catch (err) {
+          showSignupError(err.message || 'Registration failed. Please check your information.');
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalText;
+          }
+        }
+      });
+    }
+
+    const showSignupError = (msg) => {
+      if (elements.signupAlertError && elements.signupAlertErrorText) {
+        elements.signupAlertErrorText.textContent = msg;
+        elements.signupAlertError.style.display = 'flex';
+      }
+    };
+
+    // 5. Connect logout buttons
+    if (elements.sidebarLogoutBtn) elements.sidebarLogoutBtn.addEventListener('click', performLogout);
+    if (elements.topbarLogoutBtn) elements.topbarLogoutBtn.addEventListener('click', performLogout);
   };
 
   // ==========================================================================
@@ -2540,10 +2943,22 @@ document.addEventListener('DOMContentLoaded', () => {
   // Data Store Subscription (Auto Re-render on State Mutation)
   // ==========================================================================
   window.dataStore.subscribe(() => {
+    updateProfileUI(getProfileData());
+    updateGreeting();
     updateSidebarBadges();
     renderStats();
     renderCategories();
     populateCategoryDropdowns();
+    if (!window.dataStore.currentUser && !['#login', '#signup'].includes(window.location.hash.toLowerCase())) {
+      window.location.hash = '#login';
+      switchView('login');
+      return;
+    }
+    if (window.dataStore.currentUser && ['#login', '#signup'].includes(window.location.hash.toLowerCase())) {
+      window.location.hash = '#dashboard';
+      switchView('dashboard');
+      return;
+    }
     if (state.currentView === 'my-content') {
       renderMyContent();
     } else if (state.currentView === 'dashboard') {
@@ -2577,5 +2992,15 @@ document.addEventListener('DOMContentLoaded', () => {
   renderIconPicker();
   updateSidebarBadges();
   initSettingsPage();
-  handleRoute();
+  initAuthForms();
+
+  if (window.dataStore && window.dataStore.ready) {
+    window.dataStore.ready.then(() => {
+      updateProfileUI(getProfileData());
+      updateGreeting();
+      handleRoute();
+    });
+  } else {
+    handleRoute();
+  }
 });

@@ -1,4 +1,6 @@
+# pyrefly: ignore[missing-import]
 from rest_framework import serializers
+# pyrefly: ignore[missing-import]
 from django.contrib.auth.models import User
 
 from .models import (
@@ -10,23 +12,64 @@ from .models import (
 
 
 class RegisterSerializer(serializers.ModelSerializer):
-
-    password = serializers.CharField(write_only=True)
+    full_name = serializers.CharField(write_only=True, required=False, allow_blank=True, default='')
+    email = serializers.EmailField(required=True)
+    password = serializers.CharField(write_only=True, min_length=8, error_messages={
+        'min_length': 'Password must be at least 8 characters long.'
+    })
+    confirm_password = serializers.CharField(write_only=True, required=True)
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'password']
+        fields = ['username', 'email', 'password', 'confirm_password', 'full_name']
+
+    def validate_username(self, value):
+        val = value.strip()
+        if not val:
+            raise serializers.ValidationError("Username cannot be empty.")
+        if User.objects.filter(username__iexact=val).exists():
+            raise serializers.ValidationError("A user with this username already exists.")
+        return val
+
+    def validate_email(self, value):
+        val = value.strip().lower()
+        if not val:
+            raise serializers.ValidationError("Email address is required.")
+        if User.objects.filter(email__iexact=val).exists():
+            raise serializers.ValidationError("An account with this email address already exists.")
+        return val
+
+    def validate(self, attrs):
+        if attrs.get('password') != attrs.get('confirm_password'):
+            raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
+        return attrs
 
     def create(self, validated_data):
+        validated_data.pop('confirm_password', None)
+        full_name = validated_data.pop('full_name', '').strip()
+        
+        first_name = ''
+        last_name = ''
+        if full_name:
+            parts = full_name.split(' ', 1)
+            first_name = parts[0]
+            last_name = parts[1] if len(parts) > 1 else ''
+
         user = User.objects.create_user(
             username=validated_data['username'],
-            email=validated_data.get('email', ''),
-            password=validated_data['password']
+            email=validated_data['email'],
+            password=validated_data['password'],
+            first_name=first_name,
+            last_name=last_name
         )
 
-        UserProfile.objects.create(
+        display_initial = (first_name or user.username)[0].upper() if (first_name or user.username) else 'U'
+        UserProfile.objects.get_or_create(
             user=user,
-            avatar_initial=user.username[0].upper()
+            defaults={
+                'avatar_initial': display_initial,
+                'bio': f"DigitalVault workspace for {user.get_full_name() or user.username}."
+            }
         )
 
         return user
@@ -44,14 +87,37 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
 class CategorySerializer(serializers.ModelSerializer):
     count = serializers.SerializerMethodField()
+    recentPreviews = serializers.SerializerMethodField()
+    recent_previews = serializers.SerializerMethodField()
+    accentClass = serializers.CharField(source='accent_class', read_only=True)
 
     class Meta:
         model = Category
         fields = '__all__'
         read_only_fields = ['user']
 
+    def to_internal_value(self, data):
+        mutable_data = data.dict() if hasattr(data, 'dict') else dict(data)
+        if 'accentClass' in mutable_data and 'accent_class' not in mutable_data:
+            mutable_data['accent_class'] = mutable_data.pop('accentClass')
+        return super().to_internal_value(mutable_data)
+
     def get_count(self, obj):
         return obj.contents.count()
+
+    def get_recent_previews(self, obj):
+        previews = []
+        for item in obj.contents.order_by('-created_at')[:3]:
+            previews.append({
+                'id': item.id,
+                'title': item.title,
+                'type': item.content_type,
+                'content_type': item.content_type,
+            })
+        return previews
+
+    def get_recentPreviews(self, obj):
+        return self.get_recent_previews(obj)
 
 
 class TagSerializer(serializers.ModelSerializer):
@@ -102,13 +168,84 @@ class ContentSerializer(serializers.ModelSerializer):
             return obj.file.url
         return None
 
+    def to_internal_value(self, data):
+        mutable_data = data.dict() if hasattr(data, 'dict') else dict(data)
+
+        # Normalize camelCase inputs to model snake_case fields
+        if 'type' in mutable_data and 'content_type' not in mutable_data:
+            mutable_data['content_type'] = mutable_data.pop('type')
+        if 'storageType' in mutable_data and 'storage_type' not in mutable_data:
+            mutable_data['storage_type'] = mutable_data.pop('storageType')
+        if 'isFavorite' in mutable_data and 'is_favorite' not in mutable_data:
+            val = mutable_data.pop('isFavorite')
+            mutable_data['is_favorite'] = val in [True, 'true', 'True', 1, '1']
+        if 'whySaved' in mutable_data and 'why_saved' not in mutable_data:
+            mutable_data['why_saved'] = mutable_data.pop('whySaved')
+        if 'noteBody' in mutable_data and 'note_body' not in mutable_data:
+            mutable_data['note_body'] = mutable_data.pop('noteBody')
+        if 'revisitStatus' in mutable_data and 'revisit_status' not in mutable_data:
+            mutable_data['revisit_status'] = mutable_data.pop('revisitStatus')
+        if 'resourceType' in mutable_data and 'resource_type' not in mutable_data:
+            mutable_data['resource_type'] = mutable_data.pop('resourceType')
+        if 'fileData' in mutable_data and 'file' not in mutable_data:
+            mutable_data['file'] = mutable_data.pop('fileData')
+
+        return super().to_internal_value(mutable_data)
+
     def to_representation(self, instance):
+        import os
+        from django.utils import timezone
+
         data = super().to_representation(instance)
+
+        # Category references
         data['category'] = instance.category.name if instance.category else ''
         data['category_id'] = instance.category.id if instance.category else None
+        data['categoryId'] = instance.category.slug if instance.category else ''
         data['category_slug'] = instance.category.slug if instance.category else ''
         data['tags'] = [tag.name for tag in instance.tags.all()]
-        data['file_url'] = self.get_file_url(instance)
+
+        # File & Media
+        file_url = self.get_file_url(instance)
+        data['file_url'] = file_url
+        data['thumbnailUrl'] = file_url if instance.content_type == 'image' and file_url else ''
+        if instance.file:
+            data['fileData'] = {
+                'name': instance.file_name or os.path.basename(instance.file.name),
+                'size': instance.file_size or 0
+            }
+        else:
+            data['fileData'] = None
+
+        # Frontend camelCase aliases
+        data['type'] = instance.content_type
+        data['storageType'] = instance.storage_type
+        data['isFavorite'] = instance.is_favorite
+        data['whySaved'] = instance.why_saved or ''
+        data['noteBody'] = instance.note_body or ''
+        data['revisitStatus'] = instance.revisit_status
+        data['resourceType'] = instance.resource_type or instance.content_type.capitalize()
+        data['platform'] = instance.platform or (
+            'YouTube' if instance.content_type == 'video' else ('Website' if instance.storage_type == 'external' else '')
+        )
+
+        # Relative date & timestamp
+        if instance.created_at:
+            data['timestamp'] = int(instance.created_at.timestamp() * 1000)
+            now = timezone.now()
+            diff_days = (now.date() - instance.created_at.date()).days
+            if diff_days == 0:
+                data['dateDisplay'] = 'Today'
+            elif diff_days == 1:
+                data['dateDisplay'] = 'Yesterday'
+            elif diff_days < 7:
+                data['dateDisplay'] = f'{diff_days} days ago'
+            else:
+                data['dateDisplay'] = instance.created_at.strftime('%b %d, %Y')
+        else:
+            data['timestamp'] = 0
+            data['dateDisplay'] = 'Recently'
+
         return data
 
     def create(self, validated_data):
@@ -126,11 +263,15 @@ class ContentSerializer(serializers.ModelSerializer):
             if isinstance(cat_data, str) and cat_data.isdigit():
                 category = Category.objects.filter(user=user, id=int(cat_data)).first()
             else:
-                category = Category.objects.filter(user=user, name__iexact=str(cat_data).strip()).first()
-                if not category and str(cat_data).strip():
+                cat_str = str(cat_data).strip()
+                category = (
+                    Category.objects.filter(user=user, name__iexact=cat_str).first() or
+                    Category.objects.filter(user=user, slug__iexact=cat_str).first()
+                )
+                if not category and cat_str:
                     category, _ = Category.objects.get_or_create(
                         user=user,
-                        name=str(cat_data).strip()
+                        name=cat_str
                     )
 
         if category:
@@ -166,11 +307,15 @@ class ContentSerializer(serializers.ModelSerializer):
             elif isinstance(cat_data, str) and cat_data.isdigit():
                 instance.category = Category.objects.filter(user=user, id=int(cat_data)).first()
             else:
-                instance.category = Category.objects.filter(user=user, name__iexact=str(cat_data).strip()).first()
-                if not instance.category and str(cat_data).strip():
+                cat_str = str(cat_data).strip()
+                instance.category = (
+                    Category.objects.filter(user=user, name__iexact=cat_str).first() or
+                    Category.objects.filter(user=user, slug__iexact=cat_str).first()
+                )
+                if not instance.category and cat_str:
                     instance.category, _ = Category.objects.get_or_create(
                         user=user,
-                        name=str(cat_data).strip()
+                        name=cat_str
                     )
 
         for attr, value in validated_data.items():

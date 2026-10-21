@@ -603,3 +603,27 @@
     justify-content: center;
   }
 }
+
+/* ==========================================================================
+   Focused Authentication Screen Mode (Hides Sidebar & Topbar)
+   ========================================================================== */
+body.auth-mode .sidebar,
+body.auth-mode .topbar,
+body.auth-mode .sidebar-backdrop {
+  display: none !important;
+}
+
+body.auth-mode .main-wrapper {
+  margin-left: 0 !important;
+  width: 100% !important;
+}
+
+body.auth-mode .dashboard-main {
+  padding: 0 !important;
+  max-width: 100% !important;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+

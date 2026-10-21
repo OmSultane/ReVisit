@@ -3,6 +3,7 @@ from django.contrib.auth.models import User
 from django.db.models import Q
 from django.utils import timezone
 from django.http import FileResponse
+from django.middleware.csrf import get_token
 
 from rest_framework import viewsets, filters, status
 from rest_framework.permissions import IsAuthenticated, AllowAny
@@ -347,6 +348,103 @@ def dashboard(request):
     return Response(data)
 
 
+def get_user_response_data(user, token=None):
+    if not token:
+        token, _ = Token.objects.get_or_create(user=user)
+    
+    profile, _ = UserProfile.objects.get_or_create(
+        user=user,
+        defaults={
+            'avatar_initial': (user.first_name or user.username)[0].upper() if (user.first_name or user.username) else 'U',
+            'bio': f"DigitalVault workspace for {user.get_full_name() or user.username}."
+        }
+    )
+    
+    full_name = f"{user.first_name} {user.last_name}".strip() or user.username
+
+    return {
+        'id': user.id,
+        'username': user.username,
+        'email': user.email,
+        'first_name': user.first_name,
+        'last_name': user.last_name,
+        'name': full_name,
+        'bio': profile.bio,
+        'avatar_initial': profile.avatar_initial or (full_name[0].upper() if full_name else 'U'),
+        'theme': profile.theme,
+        'view_density': profile.view_density,
+        'default_sort': profile.default_sort,
+        'show_recent_dashboard': profile.show_recent_dashboard,
+        'show_favorites_dashboard': profile.show_favorites_dashboard,
+        'token': token.key,
+    }
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([AllowAny])
+def get_or_create_session(request):
+    """
+    Check or establish user session.
+    If credentials provided, authenticate and log in.
+    If authenticated via session or token, return current user profile.
+    If unauthenticated, return HTTP 401 (do not automatically log into a default account).
+    """
+    username = request.data.get('username') or request.query_params.get('username')
+    password = request.data.get('password') or request.query_params.get('password')
+
+    if username and password:
+        user = authenticate(
+            request=request._request if hasattr(request, '_request') else request,
+            username=username,
+            password=password
+        )
+        if not user:
+            return Response({'error': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
+        login(request._request if hasattr(request, '_request') else request, user)
+    elif request.user and request.user.is_authenticated:
+        user = request.user
+    else:
+        return Response(
+            {'authenticated': False, 'error': 'No active authenticated session.'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+
+    ensure_starter_categories(user)
+    token, _ = Token.objects.get_or_create(user=user)
+    return Response(get_user_response_data(user, token))
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def get_current_user(request):
+    """
+    Return currently authenticated user information.
+    Returns 401 if not authenticated.
+    """
+    if request.user and request.user.is_authenticated:
+        ensure_starter_categories(request.user)
+        token, _ = Token.objects.get_or_create(user=request.user)
+        user_data = get_user_response_data(request.user, token)
+        return Response({
+            'authenticated': True,
+            'user': user_data,
+            **user_data
+        })
+
+    return Response(
+        {'authenticated': False, 'error': 'Not authenticated.'},
+        status=status.HTTP_401_UNAUTHORIZED
+    )
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def csrf_token_view(request):
+    """Return CSRF token and set csrftoken cookie."""
+    token = get_token(request._request if hasattr(request, '_request') else request)
+    return Response({'csrfToken': token})
+
+
 @api_view(['GET', 'PATCH', 'PUT'])
 @permission_classes([IsAuthenticated])
 def user_profile_view(request):
@@ -360,7 +458,9 @@ def user_profile_view(request):
 
     if request.method in ['PATCH', 'PUT']:
         if 'name' in request.data:
-            request.user.first_name = request.data['name']
+            name_parts = str(request.data['name']).strip().split(' ', 1)
+            request.user.first_name = name_parts[0]
+            request.user.last_name = name_parts[1] if len(name_parts) > 1 else ''
             request.user.save()
 
         if 'email' in request.data:
@@ -375,7 +475,9 @@ def user_profile_view(request):
 
         if serializer.is_valid():
             serializer.save()
-            return Response(serializer.data)
+            data = serializer.data
+            data['name'] = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username
+            return Response(data)
 
         return Response(
             serializer.errors,
@@ -383,41 +485,38 @@ def user_profile_view(request):
         )
 
     serializer = UserProfileSerializer(profile)
-    return Response(serializer.data)
+    data = serializer.data
+    data['name'] = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username
+    return Response(data)
 
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def register(request):
-
-    serializer = RegisterSerializer(
-        data=request.data
-    )
+    """
+    Register new user account:
+    - Validates full_name, email format, username uniqueness, password confirmation and strength
+    - Hashes password securely via Django User model (PBKDF2)
+    - Automatically establishes Django session and creates DRF Token
+    - Pre-populates starter categories for isolated user workspace
+    """
+    serializer = RegisterSerializer(data=request.data)
 
     if serializer.is_valid():
-
         user = serializer.save()
         ensure_starter_categories(user)
 
-        token, _ = Token.objects.get_or_create(
-            user=user
-        )
+        # Establish Django session
+        login(request._request if hasattr(request, '_request') else request, user)
 
-        UserProfile.objects.get_or_create(
-            user=user,
-            defaults={
-                'avatar_initial': user.username[0].upper()
-                if user.username else 'U'
-            }
-        )
+        token, _ = Token.objects.get_or_create(user=user)
+        user_data = get_user_response_data(user, token)
 
         return Response(
             {
                 'message': 'User registered successfully',
-                'token': token.key,
-                'username': user.username,
-                'email': user.email,
-                'id': user.id
+                'user': user_data,
+                **user_data
             },
             status=status.HTTP_201_CREATED
         )
@@ -431,66 +530,85 @@ def register(request):
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def user_login(request):
+    """
+    Authenticate user by username or email.
+    Establishes Django session via sessionid cookie and returns token for API clients.
+    Rejects invalid credentials without leaking whether account exists.
+    """
+    identifier = str(
+        request.data.get('identifier') or 
+        request.data.get('username') or 
+        request.data.get('email') or ''
+    ).strip()
+    password = request.data.get('password') or ''
 
-    username = request.data.get('username')
-    password = request.data.get('password')
+    if not identifier or not password:
+        return Response(
+            {'error': 'Please provide both username/email and password.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # If identifier is an email, find corresponding username
+    target_username = identifier
+    if '@' in identifier:
+        user_by_email = User.objects.filter(email__iexact=identifier).first()
+        if user_by_email:
+            target_username = user_by_email.username
 
     user = authenticate(
-        username=username,
+        request=request._request if hasattr(request, '_request') else request,
+        username=target_username,
         password=password
     )
 
-    if user is not None:
+    # Fallback attempt with raw identifier if different
+    if user is None and target_username != identifier:
+        user = authenticate(
+            request=request._request if hasattr(request, '_request') else request,
+            username=identifier,
+            password=password
+        )
 
+    if user is not None and user.is_active:
         ensure_starter_categories(user)
 
-        token, _ = Token.objects.get_or_create(
-            user=user
-        )
+        # Establish Django session
+        login(request._request if hasattr(request, '_request') else request, user)
 
-        UserProfile.objects.get_or_create(
-            user=user,
-            defaults={
-                'avatar_initial': user.username[0].upper()
-                if user.username else 'U'
-            }
-        )
+        token, _ = Token.objects.get_or_create(user=user)
+        user_data = get_user_response_data(user, token)
 
         return Response(
             {
                 'message': 'Login successful',
-                'token': token.key,
-                'username': user.username,
-                'email': user.email,
-                'id': user.id
+                'user': user_data,
+                **user_data
             }
         )
 
     return Response(
-        {
-            'error': 'Invalid username or password'
-        },
+        {'error': 'Invalid username/email or password.'},
         status=status.HTTP_401_UNAUTHORIZED
     )
 
 
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@api_view(['POST', 'GET'])
+@permission_classes([AllowAny])
 def user_logout(request):
+    """
+    Log out active user:
+    - Removes DRF Auth Token
+    - Invalidates Django session cookie
+    """
+    if request.user and request.user.is_authenticated:
+        try:
+            Token.objects.filter(user=request.user).delete()
+        except Exception:
+            pass
 
-    try:
-        if hasattr(request.user, 'auth_token'):
-            request.user.auth_token.delete()
-    except Exception:
-        pass
+    logout(request._request if hasattr(request, '_request') else request)
 
-    logout(request)
-
-    return Response(
-        {
-            'message': 'Logout successful'
-        }
-    )
+    return Response({'message': 'Logout successful'})
 
 
 @api_view(['POST'])
