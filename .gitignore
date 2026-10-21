@@ -1,0 +1,260 @@
+# ==============================
+
+# Python cache files
+
+# ==============================
+
+**pycache**/
+*.py[cod]
+*$py.class
+
+# ==============================
+
+# Virtual environments
+
+# ==============================
+
+venv/
+.venv/
+env/
+
+# ==============================
+
+# Environment variables and secrets
+
+# ==============================
+
+.env
+.env.*
+!.env.example
+
+# ==============================
+
+# Django generated files
+
+# ==============================
+
+*.log
+local_settings.py
+media/
+
+# ==============================
+
+# Local SQLite database
+
+# ==============================
+
+db.sqlite3
+db.sqlite3-journal
+
+# ==============================
+
+# Test and coverage files
+
+# ==============================
+
+.coverage
+htmlcov/
+.pytest_cache/
+
+# ==============================
+
+# IDE and editor files
+
+# ==============================
+
+.vscode/
+.idea/
+
+# ==============================
+
+# Operating system files
+
+# ==============================
+
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ==============================
+
+# Temporary files
+
+# ==============================
+
+*.tmp
+*.bak
+*.swp
+*~
+
+# ==============================
+
+# Build and distribution files
+
+# ==============================
+
+build/
+dist/
+*.egg-info/
+.eggs/
+wheels/
+pip-wheel-metadata/
+
+# ==============================
+
+# Frontend dependencies and build output
+
+# ==============================
+
+node_modules/
+.npm/
+.parcel-cache/
+
+````
+
+### Why are these files ignored?
+
+**1. `venv/` and `.venv/`**
+
+These folders contain your Python environment and installed packages. They can be very large.
+
+Your friend can recreate the environment using the project's dependency list.
+
+**2. `__pycache__/` and `*.pyc`**
+
+Python automatically generates these files while running your application. They aren't needed in GitHub.
+
+**3. `.env`**
+
+This file can contain secret keys, passwords, and database credentials. Never upload actual secrets to a public repository.
+
+**4. `db.sqlite3`**
+
+This is your local SQLite database.
+
+For your project, I recommend ignoring it if it contains your personal testing accounts or data. Your friend can create a local database by running migrations.
+
+However, if you intentionally need to share a database containing demo data, discuss that with your friend first. Do not commit a database containing private information.
+
+**5. `.vscode/` and `.idea/`**
+
+These folders can contain personal editor settings. You can ignore them unless your team deliberately wants to share selected project configurations.
+
+**6. `node_modules/`**
+
+Ignore this folder if your frontend uses npm packages. If your frontend doesn't use npm, this rule won't affect anything.
+
+---
+
+## Step 4: One important Django requirement
+
+Your friend needs to install the same Python dependencies to run the project.
+
+Check whether your project contains a file named:
+
+```text
+requirements.txt
+````
+
+If it exists, **keep it tracked by Git**.
+
+If it doesn't exist, activate your project's virtual environment and run:
+
+```bash
+python -m pip freeze > requirements.txt
+```
+
+This creates a dependency list that your friend can use to install the packages.
+
+Your friend can then set up the project using:
+
+```bash
+python -m venv venv
+```
+
+Activate the environment on Windows:
+
+```bash
+venv\Scripts\activate
+```
+
+Install the dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+Then run the migrations and start the server:
+
+```bash
+python manage.py migrate
+python manage.py runserver
+```
+
+**Note:** `pip freeze` includes all installed packages in the active environment, including potentially unrelated packages. For a team project, check that the generated `requirements.txt` contains the dependencies your application actually needs.
+
+Also, if you use Django's built-in user authentication, migrations create the necessary authentication tables in your friend's local database.
+
+---
+
+## Step 5: Verify that `.gitignore` works
+
+After saving the file, open the VS Code terminal in your project directory.
+
+Run:
+
+```bash
+git status
+```
+
+You should see your actual project files, such as:
+
+* `manage.py`
+* `config/settings.py`
+* `organizer/models.py`
+* Your Login/Signup frontend files
+* `requirements.txt`
+
+You generally shouldn't see ignored files such as `venv/` or `__pycache__/`.
+
+### Important: `.gitignore` does not untrack files already committed
+
+If `db.sqlite3` or `venv/` was already tracked by Git, adding it to `.gitignore` won't automatically remove it from tracking.
+
+If you need to stop tracking a file that is already in Git, you can use:
+
+```bash
+git rm --cached db.sqlite3
+```
+
+This removes the file from Git's tracking without deleting your local copy. Only run this if you have decided that the database should not be tracked.
+
+**Never assume that adding a file to `.gitignore` removes secrets from previous commits.** If a secret was already pushed, revoke or rotate it and address the existing Git history.
+
+---
+
+## Step 6: What should you do next?
+
+Since you also want to create a branch and raise a PR for your Login/Signup updates, follow this order:
+
+1. Create `.gitignore` in the root directory.
+2. Check `git status` and ensure sensitive or unnecessary files aren't staged or tracked.
+3. Check whether `requirements.txt` exists.
+4. Check your current branch and GitHub remote.
+5. Create a feature branch if your changes aren't already committed on `main`.
+6. Commit the `.gitignore` and application changes.
+7. Push the branch and open a Pull Request.
+
+### Before we proceed
+
+Run these two commands and share the output:
+
+```bash
+git status
+```
+
+```bash
+git ls-files db.sqlite3 .env requirements.txt
+```
+
+The second command tells us whether those specific files are already tracked by Git. Based on the results, I can guide you through the safest way to push the project without accidentally uploading unnecessary files or exposing private information.
