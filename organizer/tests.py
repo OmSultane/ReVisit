@@ -1,9 +1,13 @@
 from django.test import TestCase, LiveServerTestCase
+from django.test.client import MULTIPART_CONTENT
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.authtoken.models import Token
 from organizer.models import Content, Category, Tag, UserProfile
 import urllib.request
 import json
+import io
+from PIL import Image
 
 
 class FrontendServingTests(TestCase):
@@ -139,17 +143,19 @@ class UserAuthenticationAndDataIsolationTests(TestCase):
         self.assertEqual(res_cat.status_code, 201)
         alice_cat_id = res_cat.json()['id']
 
-        # Add item 1
+        # Add item 1 with uploaded PDF
+        alice_pdf = SimpleUploadedFile("alice_secret.pdf", b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF", content_type="application/pdf")
         res_item1 = self.client.post(
             '/api/content/',
-            data=json.dumps({
+            data={
                 'title': 'Alice First Secret Document',
                 'type': 'document',
+                'category': 'Alice Private Category',
                 'category_id': alice_cat_id,
                 'description': 'Top secret document of Alice',
-                'is_favorite': True
-            }),
-            content_type='application/json',
+                'is_favorite': 'true',
+                'file': alice_pdf
+            },
             HTTP_HOST='127.0.0.1'
         )
         self.assertEqual(res_item1.status_code, 201)
@@ -257,6 +263,12 @@ class UserAuthenticationAndDataIsolationTests(TestCase):
         res_steal_delete = self.client.delete(f'/api/content/{alice_item1_id}/', HTTP_HOST='127.0.0.1')
         self.assertEqual(res_steal_delete.status_code, 404, "Deleting another user's item must return 404")
 
+        # GET Alice protected file and download
+        res_steal_file = self.client.get(f'/api/content/{alice_item1_id}/file/', HTTP_HOST='127.0.0.1')
+        self.assertEqual(res_steal_file.status_code, 404, "Accessing another user's file must return 404")
+        res_steal_download = self.client.get(f'/api/content/{alice_item1_id}/download/', HTTP_HOST='127.0.0.1')
+        self.assertEqual(res_steal_download.status_code, 404, "Downloading another user's file must return 404")
+
         # --- Step 9: User B logs out ---
         self.client.post('/api/auth/logout/', HTTP_HOST='127.0.0.1')
 
@@ -351,5 +363,233 @@ class UserAuthenticationAndDataIsolationTests(TestCase):
         )
         self.assertEqual(res.status_code, 401)
         self.assertEqual(res.json()['error'], 'Invalid username/email or password.')
+
+
+class FileUploadAndManagementTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='tester', email='tester@example.com', password='Password123!')
+        self.token = Token.objects.create(user=self.user)
+        self.client.login(username='tester', password='Password123!')
+        self.category = Category.objects.create(user=self.user, name='Design', slug='design')
+
+    def _create_sample_png(self, name='test_image.png'):
+        buf = io.BytesIO()
+        img = Image.new('RGB', (100, 100), color=(73, 109, 137))
+        img.save(buf, format='PNG')
+        buf.seek(0)
+        return SimpleUploadedFile(name, buf.read(), content_type='image/png')
+
+    def _create_sample_pdf(self, name='test_doc.pdf'):
+        pdf_content = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF"
+        return SimpleUploadedFile(name, pdf_content, content_type='application/pdf')
+
+    def _create_sample_mp4(self, name='test_video.mp4'):
+        mp4_content = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00isommp42\x00\x00\x00\x08free"
+        return SimpleUploadedFile(name, mp4_content, content_type='video/mp4')
+
+    def test_upload_image_success_and_inline_serving(self):
+        png = self._create_sample_png('diagram.png')
+        res = self.client.post(
+            '/api/content/',
+            data={
+                'title': 'System Architecture Diagram',
+                'type': 'image',
+                'category': 'Design',
+                'description': 'High-level cloud diagram',
+                'tags': 'architecture,diagram,cloud',
+                'file': png
+            },
+            HTTP_HOST='127.0.0.1'
+        )
+        self.assertEqual(res.status_code, 201)
+        data = res.json()
+        self.assertEqual(data['title'], 'System Architecture Diagram')
+        self.assertEqual(data['type'], 'image')
+        self.assertEqual(data['file_type'], 'image/png')
+        self.assertTrue(data['file_size'] > 0)
+        self.assertIn('/api/content/', data['file_url'])
+        self.assertIn('/file/', data['file_url'])
+
+        item_id = data['id']
+        # View inline file
+        res_file = self.client.get(f'/api/content/{item_id}/file/', HTTP_HOST='127.0.0.1')
+        self.assertEqual(res_file.status_code, 200)
+        self.assertEqual(res_file.headers.get('Content-Type'), 'image/png')
+        self.assertIn('inline', res_file.headers.get('Content-Disposition', ''))
+
+        # Download attachment file
+        res_dl = self.client.get(f'/api/content/{item_id}/download/', HTTP_HOST='127.0.0.1')
+        self.assertEqual(res_dl.status_code, 200)
+        self.assertIn('attachment', res_dl.headers.get('Content-Disposition', ''))
+
+    def test_upload_document_success(self):
+        pdf = self._create_sample_pdf('specification.pdf')
+        res = self.client.post(
+            '/api/content/',
+            data={
+                'title': 'Project Specification',
+                'type': 'document',
+                'category': 'Design',
+                'file': pdf
+            },
+            HTTP_HOST='127.0.0.1'
+        )
+        self.assertEqual(res.status_code, 201)
+        data = res.json()
+        self.assertEqual(data['file_type'], 'application/pdf')
+        self.assertEqual(data['fileData']['name'], 'specification.pdf')
+
+    def test_upload_video_with_partial_content_range(self):
+        mp4 = self._create_sample_mp4('demo.mp4')
+        res = self.client.post(
+            '/api/content/',
+            data={
+                'title': 'Demo Walkthrough',
+                'type': 'video',
+                'category': 'Design',
+                'file': mp4
+            },
+            HTTP_HOST='127.0.0.1'
+        )
+        self.assertEqual(res.status_code, 201)
+        item_id = res.json()['id']
+
+        # Normal view file
+        res_view = self.client.get(f'/api/content/{item_id}/file/', HTTP_HOST='127.0.0.1')
+        self.assertEqual(res_view.status_code, 200)
+        self.assertEqual(res_view.headers.get('Accept-Ranges'), 'bytes')
+
+        # Byte range request for HTML5 video seeking
+        res_range = self.client.get(
+            f'/api/content/{item_id}/file/',
+            HTTP_RANGE='bytes=0-15',
+            HTTP_HOST='127.0.0.1'
+        )
+        self.assertEqual(res_range.status_code, 206)
+        self.assertIn('bytes 0-15/', res_range.headers.get('Content-Range', ''))
+
+    def test_create_note_without_file(self):
+        res = self.client.post(
+            '/api/content/',
+            data=json.dumps({
+                'title': 'Meeting Notes',
+                'type': 'note',
+                'category': 'Design',
+                'note_body': 'Action items from sprint planning.'
+            }),
+            content_type='application/json',
+            HTTP_HOST='127.0.0.1'
+        )
+        self.assertEqual(res.status_code, 201)
+        data = res.json()
+        self.assertIsNone(data.get('file'))
+        self.assertIsNone(data.get('file_url'))
+
+    def test_create_link_without_file(self):
+        res = self.client.post(
+            '/api/content/',
+            data=json.dumps({
+                'title': 'Django Documentation',
+                'type': 'link',
+                'category': 'Design',
+                'url': 'https://docs.djangoproject.com/en/stable/'
+            }),
+            content_type='application/json',
+            HTTP_HOST='127.0.0.1'
+        )
+        self.assertEqual(res.status_code, 201)
+        data = res.json()
+        self.assertEqual(data['url'], 'https://docs.djangoproject.com/en/stable/')
+
+    def test_invalid_file_extension_rejected(self):
+        fake_exe = SimpleUploadedFile('malicious.exe', b'MZ\x90\x00This is a binary executable', content_type='application/x-dosexec')
+        res = self.client.post(
+            '/api/content/',
+            data={
+                'title': 'Bad File',
+                'type': 'document',
+                'category': 'Design',
+                'file': fake_exe
+            },
+            HTTP_HOST='127.0.0.1'
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('file', res.json())
+
+    def test_fake_image_magic_bytes_rejected(self):
+        fake_png = SimpleUploadedFile('corrupt.png', b'This is plain text pretending to be png', content_type='image/png')
+        res = self.client.post(
+            '/api/content/',
+            data={
+                'title': 'Spoofed PNG',
+                'type': 'image',
+                'category': 'Design',
+                'file': fake_png
+            },
+            HTTP_HOST='127.0.0.1'
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('file', res.json())
+
+    def test_token_query_param_authentication(self):
+        png = self._create_sample_png('icon.png')
+        res = self.client.post(
+            '/api/content/',
+            data={'title': 'App Icon', 'type': 'image', 'category': 'Design', 'file': png},
+            HTTP_HOST='127.0.0.1'
+        )
+        item_id = res.json()['id']
+
+        # Logout session
+        self.client.logout()
+
+        # Unauthenticated request without token should be 401
+        res_no_auth = self.client.get(f'/api/content/{item_id}/file/', HTTP_HOST='127.0.0.1')
+        self.assertEqual(res_no_auth.status_code, 401)
+
+        # Authenticated with ?token= query param
+        res_token_auth = self.client.get(f'/api/content/{item_id}/file/?token={self.token.key}', HTTP_HOST='127.0.0.1')
+        self.assertEqual(res_token_auth.status_code, 200)
+        self.assertEqual(res_token_auth.headers.get('Content-Type'), 'image/png')
+
+    def test_file_replacement_and_safe_cleanup(self):
+        # 1. Create with PDF
+        doc1 = self._create_sample_pdf('initial.pdf')
+        res = self.client.post(
+            '/api/content/',
+            data={'title': 'Draft v1', 'type': 'document', 'category': 'Design', 'file': doc1},
+            HTTP_HOST='127.0.0.1'
+        )
+        self.assertEqual(res.status_code, 201)
+        item_id = res.json()['id']
+
+        item = Content.objects.get(id=item_id)
+        original_file_path = item.file.path
+        import os
+        self.assertTrue(os.path.exists(original_file_path))
+
+        # 2. Replace with updated document
+        doc2 = self._create_sample_pdf('revised.pdf')
+        data = self.client._encode_data({'file': doc2}, MULTIPART_CONTENT)
+        res_patch = self.client.patch(
+            f'/api/content/{item_id}/',
+            data=data,
+            content_type=MULTIPART_CONTENT,
+            HTTP_HOST='127.0.0.1'
+        )
+        self.assertEqual(res_patch.status_code, 200)
+
+        item.refresh_from_db()
+        new_file_path = item.file.path
+        self.assertNotEqual(original_file_path, new_file_path)
+        self.assertTrue(os.path.exists(new_file_path))
+        # Old file was safely cleaned up
+        self.assertFalse(os.path.exists(original_file_path))
+
+        # 3. Delete content item
+        res_del = self.client.delete(f'/api/content/{item_id}/', HTTP_HOST='127.0.0.1')
+        self.assertEqual(res_del.status_code, 204)
+        # Deleted item's file was removed from storage
+        self.assertFalse(os.path.exists(new_file_path))
 
 

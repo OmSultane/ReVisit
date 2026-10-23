@@ -44,7 +44,10 @@ _allowed_hosts_env = os.environ.get('DJANGO_ALLOWED_HOSTS')
 if _allowed_hosts_env:
     ALLOWED_HOSTS = [host.strip() for host in _allowed_hosts_env.split(',') if host.strip()]
 else:
-    ALLOWED_HOSTS = ['localhost', '127.0.0.1']
+    ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'testserver']
+
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
 
 
 # Application definition
@@ -144,7 +147,12 @@ STATIC_URL = 'static/'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-
+# Configurable Upload Size Limits
+MAX_IMAGE_SIZE = 15 * 1024 * 1024       # 15 MB
+MAX_DOCUMENT_SIZE = 25 * 1024 * 1024    # 25 MB
+MAX_VIDEO_SIZE = 100 * 1024 * 1024      # 100 MB
+DATA_UPLOAD_MAX_MEMORY_SIZE = 110 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
 
 # Email
@@ -156,6 +164,7 @@ EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
+        'organizer.auth.QueryParamTokenAuthentication',
         'rest_framework.authentication.TokenAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ],

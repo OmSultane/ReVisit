@@ -56,6 +56,31 @@ def home(request):
     return FileResponse(open(file_path, "rb"), content_type="text/html")
 
 
+def protected_media_view(request, path):
+    user = request.user
+    if not user.is_authenticated:
+        token_key = request.GET.get('token')
+        if token_key:
+            try:
+                from rest_framework.authtoken.models import Token
+                token_obj = Token.objects.filter(key=token_key).select_related('user').first()
+                if token_obj and token_obj.user.is_active:
+                    user = token_obj.user
+            except Exception:
+                pass
+
+    if not user or not user.is_authenticated:
+        raise Http404("File not found or access denied.")
+
+    from organizer.models import Content
+    # Ensure this user owns the Content record referencing this file
+    has_access = Content.objects.filter(user=user, file__icontains=path).exists() or user.is_superuser
+    if not has_access:
+        raise Http404("File not found or access denied.")
+
+    return serve(request, path, document_root=settings.MEDIA_ROOT)
+
+
 urlpatterns = [
     path("", home, name="home"),
     path("admin/", admin.site.urls),
@@ -67,10 +92,5 @@ urlpatterns = [
     path("js/<path:path>", serve, {
         "document_root": get_asset_dir("js")
     }),
+    path("media/<path:path>", protected_media_view, name="protected-media"),
 ]
-
-if settings.DEBUG:
-    urlpatterns += static(
-        settings.MEDIA_URL,
-        document_root=settings.MEDIA_ROOT,
-    )

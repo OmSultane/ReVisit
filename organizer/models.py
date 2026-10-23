@@ -75,6 +75,15 @@ class Tag(models.Model):
         return self.name
 
 
+def content_file_upload_path(instance, filename):
+    import uuid
+    from django.utils.text import get_valid_filename
+    clean_name = get_valid_filename(filename) or 'file'
+    user_id = instance.user_id if instance.user_id else 'common'
+    unique_suffix = uuid.uuid4().hex[:10]
+    return f"content/user_{user_id}/{unique_suffix}_{clean_name}"
+
+
 class Content(models.Model):
 
     CONTENT_TYPES = [
@@ -137,7 +146,7 @@ class Content(models.Model):
     )
 
     file = models.FileField(
-        upload_to='content/',
+        upload_to=content_file_upload_path,
         blank=True,
         null=True
     )
@@ -149,6 +158,11 @@ class Content(models.Model):
 
     file_size = models.BigIntegerField(
         null=True,
+        blank=True
+    )
+
+    file_type = models.CharField(
+        max_length=100,
         blank=True
     )
 
@@ -196,6 +210,9 @@ class Content(models.Model):
                 except Exception:
                     pass
 
+            if not self.file_type and hasattr(self.file, 'content_type'):
+                self.file_type = self.file.content_type
+
         elif self.url:
             self.storage_type = 'external'
 
@@ -203,8 +220,15 @@ class Content(models.Model):
 
     def delete(self, *args, **kwargs):
         if self.file:
-            if os.path.isfile(self.file.path):
-                os.remove(self.file.path)
+            try:
+                storage = self.file.storage
+                if storage.exists(self.file.name):
+                    # Ensure no other record references the same file path before deleting
+                    other_refs = Content.objects.filter(file=self.file.name).exclude(pk=self.pk).exists()
+                    if not other_refs:
+                        storage.delete(self.file.name)
+            except Exception:
+                pass
 
         super().delete(*args, **kwargs)
 

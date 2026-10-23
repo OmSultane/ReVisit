@@ -196,8 +196,14 @@ class ContentViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
-    @action(detail=True, methods=['get'], url_path='download')
-    def download(self, request, pk=None):
+    @action(detail=True, methods=['get'], url_path='file')
+    def view_file(self, request, pk=None):
+        """
+        Secure inline file streaming for images, videos, and documents:
+        - Scoped strictly to request.user
+        - Supports video seeking via Accept-Ranges: bytes header
+        - Content-Disposition: inline allows in-browser rendering
+        """
         content = self.get_object()
 
         if not content.file:
@@ -207,15 +213,74 @@ class ContentViewSet(viewsets.ModelViewSet):
             )
 
         try:
+            import mimetypes
+            content_type = content.file_type or mimetypes.guess_type(content.file.name)[0] or 'application/octet-stream'
+            filename = content.file_name or os.path.basename(content.file.name)
+            file_size = content.file.size
+
+            range_header = request.headers.get('Range') or request.META.get('HTTP_RANGE')
+            if range_header and range_header.startswith('bytes='):
+                ranges = range_header[6:].split('-')
+                start = int(ranges[0]) if ranges[0] else 0
+                end = int(ranges[1]) if (len(ranges) > 1 and ranges[1]) else file_size - 1
+                start = max(0, min(start, file_size - 1))
+                end = max(start, min(end, file_size - 1))
+                length = end - start + 1
+
+                f = content.file.open('rb')
+                f.seek(start)
+                data = f.read(length)
+                f.close()
+
+                from django.http import HttpResponse
+                response = HttpResponse(data, status=206, content_type=content_type)
+                response['Content-Range'] = f'bytes {start}-{end}/{file_size}'
+                response['Content-Length'] = str(length)
+                response['Accept-Ranges'] = 'bytes'
+                response['Content-Disposition'] = f'inline; filename="{filename}"'
+                return response
+
+            response = FileResponse(
+                content.file.open('rb'),
+                content_type=content_type
+            )
+            response['Accept-Ranges'] = 'bytes'
+            response['Content-Disposition'] = f'inline; filename="{filename}"'
+            return response
+        except (FileNotFoundError, ValueError):
+            return Response(
+                {'error': 'File not found on storage.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+    @action(detail=True, methods=['get'], url_path='download')
+    def download(self, request, pk=None):
+        """
+        Secure file download attachment:
+        - Scoped strictly to request.user
+        - Forces browser download with Content-Disposition: attachment
+        """
+        content = self.get_object()
+
+        if not content.file:
+            return Response(
+                {'error': 'No file is attached to this content.'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        try:
+            import mimetypes
+            content_type = content.file_type or mimetypes.guess_type(content.file.name)[0] or 'application/octet-stream'
             response = FileResponse(
                 content.file.open('rb'),
                 as_attachment=True,
-                filename=content.file_name or content.file.name.split('/')[-1]
+                filename=content.file_name or os.path.basename(content.file.name),
+                content_type=content_type
             )
             return response
-        except FileNotFoundError:
+        except (FileNotFoundError, ValueError):
             return Response(
-                {'error': 'File not found.'},
+                {'error': 'File not found on storage.'},
                 status=status.HTTP_404_NOT_FOUND
             )
 

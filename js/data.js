@@ -392,21 +392,22 @@ class ContentDataStore {
 
   // Add new item: persists directly to SQLite via POST /api/content/
   async addItem(itemData) {
-    const isFileUpload = itemData.fileData instanceof File;
+    const isFileUpload = (itemData.file instanceof File) || (itemData.fileData instanceof File);
+    const fileObj = (itemData.file instanceof File) ? itemData.file : ((itemData.fileData instanceof File) ? itemData.fileData : null);
     let response;
 
     if (isFileUpload) {
       const formData = new FormData();
       formData.append('title', itemData.title);
-      formData.append('content_type', itemData.type || 'document');
-      formData.append('type', itemData.type || 'document');
+      formData.append('content_type', itemData.type || itemData.content_type || 'document');
+      formData.append('type', itemData.type || itemData.content_type || 'document');
       formData.append('category', itemData.category || 'Coding');
       formData.append('description', itemData.description || '');
       formData.append('url', itemData.url || '');
       formData.append('is_favorite', itemData.isFavorite ? 'true' : 'false');
       formData.append('why_saved', itemData.whySaved || '');
       formData.append('note_body', itemData.noteBody || '');
-      formData.append('file', itemData.fileData);
+      formData.append('file', fileObj);
 
       if (itemData.tags && itemData.tags.length > 0) {
         formData.append('tags', itemData.tags.join(','));
@@ -438,10 +439,13 @@ class ContentDataStore {
 
     if (!response.ok) {
       const errData = await response.json().catch(() => ({}));
-      const errMsg = Object.entries(errData)
-        .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(' ') : v}`)
-        .join('; ') || `Failed to save content (HTTP ${response.status})`;
-      throw new Error(errMsg);
+      let errMsg = '';
+      if (errData && typeof errData === 'object') {
+        errMsg = Object.entries(errData)
+          .map(([k, v]) => `${Array.isArray(v) ? v.join(' ') : v}`)
+          .join('\n');
+      }
+      throw new Error(errMsg || `Failed to save content (HTTP ${response.status})`);
     }
 
     const createdItem = await response.json();
@@ -453,29 +457,62 @@ class ContentDataStore {
   // Update existing item: persists to SQLite via PATCH /api/content/{id}/
   async updateItem(itemId, updatedData) {
     const existingIndex = this.items.findIndex(i => String(i.id) === String(itemId));
-    const payload = {};
+    const isFileUpload = (updatedData.file instanceof File) || (updatedData.fileData instanceof File);
+    const fileObj = (updatedData.file instanceof File) ? updatedData.file : ((updatedData.fileData instanceof File) ? updatedData.fileData : null);
+    let response;
 
-    if (updatedData.title !== undefined) payload.title = updatedData.title;
-    if (updatedData.type !== undefined) {
-      payload.type = updatedData.type;
-      payload.content_type = updatedData.type;
+    if (isFileUpload) {
+      const formData = new FormData();
+      if (updatedData.title !== undefined) formData.append('title', updatedData.title);
+      if (updatedData.type !== undefined) {
+        formData.append('type', updatedData.type);
+        formData.append('content_type', updatedData.type);
+      }
+      if (updatedData.category !== undefined) formData.append('category', updatedData.category);
+      if (updatedData.tags !== undefined) {
+        formData.append('tags', Array.isArray(updatedData.tags) ? updatedData.tags.join(',') : updatedData.tags);
+      }
+      if (updatedData.description !== undefined) formData.append('description', updatedData.description);
+      if (updatedData.url !== undefined) formData.append('url', updatedData.url);
+      if (updatedData.whySaved !== undefined) formData.append('why_saved', updatedData.whySaved);
+      if (updatedData.revisitStatus !== undefined) formData.append('revisit_status', updatedData.revisitStatus);
+      if (updatedData.noteBody !== undefined) formData.append('note_body', updatedData.noteBody);
+      formData.append('file', fileObj);
+
+      response = await this.apiFetch(`/api/content/${itemId}/`, {
+        method: 'PATCH',
+        body: formData
+      });
+    } else {
+      const payload = {};
+      if (updatedData.title !== undefined) payload.title = updatedData.title;
+      if (updatedData.type !== undefined) {
+        payload.type = updatedData.type;
+        payload.content_type = updatedData.type;
+      }
+      if (updatedData.category !== undefined) payload.category = updatedData.category;
+      if (updatedData.tags !== undefined) payload.tags = updatedData.tags;
+      if (updatedData.description !== undefined) payload.description = updatedData.description;
+      if (updatedData.url !== undefined) payload.url = updatedData.url;
+      if (updatedData.whySaved !== undefined) payload.why_saved = updatedData.whySaved;
+      if (updatedData.revisitStatus !== undefined) payload.revisit_status = updatedData.revisitStatus;
+      if (updatedData.noteBody !== undefined) payload.note_body = updatedData.noteBody;
+
+      response = await this.apiFetch(`/api/content/${itemId}/`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload)
+      });
     }
-    if (updatedData.category !== undefined) payload.category = updatedData.category;
-    if (updatedData.tags !== undefined) payload.tags = updatedData.tags;
-    if (updatedData.description !== undefined) payload.description = updatedData.description;
-    if (updatedData.url !== undefined) payload.url = updatedData.url;
-    if (updatedData.whySaved !== undefined) payload.why_saved = updatedData.whySaved;
-    if (updatedData.revisitStatus !== undefined) payload.revisit_status = updatedData.revisitStatus;
-    if (updatedData.noteBody !== undefined) payload.note_body = updatedData.noteBody;
-
-    const response = await this.apiFetch(`/api/content/${itemId}/`, {
-      method: 'PATCH',
-      body: JSON.stringify(payload)
-    });
 
     if (!response.ok) {
       const errData = await response.json().catch(() => ({}));
-      throw new Error(errData.detail || `Update failed (HTTP ${response.status})`);
+      let errMsg = '';
+      if (errData && typeof errData === 'object') {
+        errMsg = Object.entries(errData)
+          .map(([k, v]) => `${Array.isArray(v) ? v.join(' ') : v}`)
+          .join('\n');
+      }
+      throw new Error(errMsg || `Update failed (HTTP ${response.status})`);
     }
 
     const updatedItem = await response.json();

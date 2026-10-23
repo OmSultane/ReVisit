@@ -126,6 +126,7 @@ document.addEventListener('DOMContentLoaded', () => {
     videoFileName: document.getElementById('videoFileName'),
     videoFileSize: document.getElementById('videoFileSize'),
     videoFileRemoveBtn: document.getElementById('videoFileRemoveBtn'),
+    videoPreviewPlayer: document.getElementById('videoPreviewPlayer'),
 
     linkFieldBlock: document.getElementById('linkFieldBlock'),
     addLinkUrl: document.getElementById('addLinkUrl'),
@@ -156,6 +157,16 @@ document.addEventListener('DOMContentLoaded', () => {
     modalSubmitBtn: document.getElementById('modalSubmitBtn'),
     addContentForm: document.getElementById('addContentForm'),
     contentEditId: document.getElementById('contentEditId'),
+    editFileGroup: document.getElementById('editFileGroup'),
+    editCurrentFileName: document.getElementById('editCurrentFileName'),
+    editCurrentFileDownload: document.getElementById('editCurrentFileDownload'),
+    editFileInput: document.getElementById('editFileInput'),
+
+    // Lightbox Modal Elements
+    imageLightboxModal: document.getElementById('imageLightboxModal'),
+    closeLightboxBtn: document.getElementById('closeLightboxBtn'),
+    lightboxImg: document.getElementById('lightboxImg'),
+    lightboxCaption: document.getElementById('lightboxCaption'),
 
     // New Category Modal Elements
     newCategoryModal: document.getElementById('newCategoryModal'),
@@ -737,6 +748,34 @@ document.addEventListener('DOMContentLoaded', () => {
     window.location.hash = `my-content?category=${encodeURIComponent(catName)}`;
   };
 
+  // Lightbox Modal Handling
+  const openLightbox = (imgUrl, caption = '') => {
+    if (!elements.imageLightboxModal || !elements.lightboxImg) return;
+    elements.lightboxImg.src = imgUrl;
+    if (elements.lightboxCaption) elements.lightboxCaption.textContent = caption;
+    elements.imageLightboxModal.classList.add('active');
+    document.body.style.overflow = 'hidden';
+  };
+
+  const closeLightbox = () => {
+    if (!elements.imageLightboxModal) return;
+    elements.imageLightboxModal.classList.remove('active');
+    if (elements.lightboxImg) elements.lightboxImg.src = '';
+    document.body.style.overflow = '';
+  };
+
+  if (elements.closeLightboxBtn) elements.closeLightboxBtn.addEventListener('click', closeLightbox);
+  if (elements.imageLightboxModal) {
+    elements.imageLightboxModal.addEventListener('click', (e) => {
+      if (e.target === elements.imageLightboxModal) closeLightbox();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && elements.imageLightboxModal && elements.imageLightboxModal.classList.contains('active')) {
+      closeLightbox();
+    }
+  });
+
   // Content Details Modal Open / Close
   const openDetailsModal = (itemId) => {
     const item = window.dataStore.getItem(itemId);
@@ -792,9 +831,24 @@ document.addEventListener('DOMContentLoaded', () => {
         ` : ''}
       </div>
 
-      ${item.thumbnailUrl ? `
-        <div style="width: 100%; max-height: 220px; overflow: hidden; border-radius: var(--radius-lg); border: 1px solid var(--border-default); background: var(--gray-100);">
-          <img src="${item.thumbnailUrl}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 200px; object-fit: cover;">
+      ${(item.type === 'image' && (item.file_url || item.thumbnailUrl)) ? `
+        <div style="width: 100%; max-height: 260px; overflow: hidden; border-radius: var(--radius-lg); border: 1px solid var(--border-default); background: var(--gray-100); margin-bottom: 1rem; position: relative; cursor: zoom-in;" data-action="open-lightbox" data-img-url="${escapeHtml(item.file_url || item.thumbnailUrl)}" data-title="${escapeHtml(item.title)}">
+          <img src="${escapeHtml(item.file_url || item.thumbnailUrl)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 240px; object-fit: contain; background: var(--gray-50);">
+          <div style="position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,0.6); color: #fff; padding: 0.2rem 0.5rem; border-radius: var(--radius-sm); font-size: 0.7rem; display: flex; align-items: center; gap: 0.3rem;">
+            ${ICONS.maximize} <span>Click to zoom</span>
+          </div>
+        </div>
+      ` : (item.thumbnailUrl ? `
+        <div style="width: 100%; max-height: 220px; overflow: hidden; border-radius: var(--radius-lg); border: 1px solid var(--border-default); background: var(--gray-100); margin-bottom: 1rem;">
+          <img src="${escapeHtml(item.thumbnailUrl)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 200px; object-fit: cover;">
+        </div>
+      ` : '')}
+
+      ${(item.type === 'video' && item.file_url) ? `
+        <div style="width: 100%; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--border-default); background: #000; margin-bottom: 1rem;">
+          <video controls preload="metadata" playsinline style="width: 100%; max-height: 260px; display: block; background: #000;" src="${escapeHtml(item.file_url)}">
+            Your browser does not support HTML5 video playback.
+          </video>
         </div>
       ` : ''}
 
@@ -813,19 +867,27 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       ` : ''}
 
-      ${item.fileData ? `
-        <div class="details-file-attachment">
-          <div style="display: flex; align-items: center; gap: 0.6rem;">
-            <span style="font-size: 1.3rem;">📎</span>
-            <div>
-              <div style="font-weight: 600; font-size: var(--text-sm);">${escapeHtml(item.fileData.name)}</div>
-              <div style="font-size: var(--text-xs); color: var(--text-muted);">${formatBytes(item.fileData.size)}</div>
+      ${(item.file_url || item.fileData) ? `
+        <div class="details-file-attachment" style="margin-bottom: 1rem;">
+          <div style="display: flex; align-items: center; gap: 0.6rem; min-width: 0;">
+            <span style="font-size: 1.3rem;">${item.type === 'image' ? '🖼️' : (item.type === 'video' ? '🎬' : '📄')}</span>
+            <div style="min-width: 0;">
+              <div style="font-weight: 600; font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(item.fileData?.name || item.file_name || 'Attached File')}</div>
+              <div style="font-size: var(--text-xs); color: var(--text-muted);">${item.fileData?.size ? formatBytes(item.fileData.size) : (item.file_size ? formatBytes(item.file_size) : '')} ${item.file_extension ? `• ${item.file_extension}` : ''}</div>
             </div>
           </div>
-          <button type="button" class="btn btn-secondary" data-action="download-attachment" style="padding: 0.35rem 0.75rem; font-size: var(--text-xs);">
-            ${ICONS.download}
-            <span>Download</span>
-          </button>
+          <div style="display: flex; gap: 0.4rem; flex-shrink: 0;">
+            ${item.file_url ? `
+              <a href="${escapeHtml(item.file_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: var(--text-xs); text-decoration: none; display: inline-flex; align-items: center; gap: 0.3rem;">
+                ${ICONS.openIcon}
+                <span>View / Open</span>
+              </a>
+            ` : ''}
+            <a href="${escapeHtml(item.download_url || item.file_url || `/api/content/${item.id}/download/`)}" download class="btn btn-primary" style="padding: 0.35rem 0.75rem; font-size: var(--text-xs); text-decoration: none; display: inline-flex; align-items: center; gap: 0.3rem;">
+              ${ICONS.download}
+              <span>Download</span>
+            </a>
+          </div>
         </div>
       ` : ''}
 
@@ -840,12 +902,15 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     `;
 
-    const downloadBtn = elements.detailsModalBody.querySelector('[data-action="download-attachment"]');
-    if (downloadBtn) {
-      downloadBtn.addEventListener('click', () => {
-        showToast(`Preparing download for "${item.fileData ? item.fileData.name : item.title}"...`);
+    // Attach lightbox zoom on click inside details modal
+    elements.detailsModalBody.querySelectorAll('[data-action="open-lightbox"]').forEach(el => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const url = el.getAttribute('data-img-url');
+        const title = el.getAttribute('data-title') || '';
+        if (url) openLightbox(url, title);
       });
-    }
+    });
 
     if (elements.openFullPageDetailsBtn) {
       elements.openFullPageDetailsBtn.onclick = () => {
@@ -920,9 +985,24 @@ document.addEventListener('DOMContentLoaded', () => {
           ` : ''}
         </div>
 
-        ${item.thumbnailUrl ? `
+        ${(item.type === 'image' && (item.file_url || item.thumbnailUrl)) ? `
+          <div style="width: 100%; max-height: 400px; overflow: hidden; border-radius: var(--radius-lg); border: 1px solid var(--border-default); background: var(--gray-100); margin-bottom: 1.5rem; position: relative; cursor: zoom-in;" data-action="open-lightbox" data-img-url="${escapeHtml(item.file_url || item.thumbnailUrl)}" data-title="${escapeHtml(item.title)}">
+            <img src="${escapeHtml(item.file_url || item.thumbnailUrl)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 360px; object-fit: contain; background: var(--gray-50);">
+            <div style="position: absolute; bottom: 12px; right: 12px; background: rgba(0,0,0,0.65); color: #fff; padding: 0.25rem 0.6rem; border-radius: var(--radius-sm); font-size: 0.75rem; display: flex; align-items: center; gap: 0.35rem;">
+              ${ICONS.maximize} <span>Click to zoom</span>
+            </div>
+          </div>
+        ` : (item.thumbnailUrl ? `
           <div style="width: 100%; max-height: 350px; overflow: hidden; border-radius: var(--radius-lg); border: 1px solid var(--border-default); background: var(--gray-100); margin-bottom: 1.5rem;">
-            <img src="${item.thumbnailUrl}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 320px; object-fit: cover;">
+            <img src="${escapeHtml(item.thumbnailUrl)}" alt="${escapeHtml(item.title)}" style="width: 100%; height: 320px; object-fit: cover;">
+          </div>
+        ` : '')}
+
+        ${(item.type === 'video' && item.file_url) ? `
+          <div style="width: 100%; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--border-default); background: #000; margin-bottom: 1.5rem;">
+            <video controls preload="metadata" playsinline style="width: 100%; max-height: 400px; display: block; background: #000;" src="${escapeHtml(item.file_url)}">
+              Your browser does not support HTML5 video playback.
+            </video>
           </div>
         ` : ''}
 
@@ -941,19 +1021,27 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
         ` : ''}
 
-        ${item.fileData ? `
+        ${(item.file_url || item.fileData) ? `
           <div class="details-file-attachment" style="margin-bottom: 1.5rem;">
-            <div style="display: flex; align-items: center; gap: 0.6rem;">
-              <span style="font-size: 1.3rem;">📎</span>
-              <div>
-                <div style="font-weight: 600; font-size: var(--text-sm);">${escapeHtml(item.fileData.name)}</div>
-                <div style="font-size: var(--text-xs); color: var(--text-muted);">${formatBytes(item.fileData.size)}</div>
+            <div style="display: flex; align-items: center; gap: 0.6rem; min-width: 0;">
+              <span style="font-size: 1.4rem;">${item.type === 'image' ? '🖼️' : (item.type === 'video' ? '🎬' : '📄')}</span>
+              <div style="min-width: 0;">
+                <div style="font-weight: 600; font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(item.fileData?.name || item.file_name || 'Attached File')}</div>
+                <div style="font-size: var(--text-xs); color: var(--text-muted);">${item.fileData?.size ? formatBytes(item.fileData.size) : (item.file_size ? formatBytes(item.file_size) : '')} ${item.file_extension ? `• ${item.file_extension}` : ''}</div>
               </div>
             </div>
-            <a href="${item.file_url || `/api/content/${item.id}/download/`}" target="_blank" class="btn btn-secondary">
-              ${ICONS.download}
-              <span>Download</span>
-            </a>
+            <div style="display: flex; gap: 0.5rem; flex-shrink: 0;">
+              ${item.file_url ? `
+                <a href="${escapeHtml(item.file_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+                  ${ICONS.openIcon}
+                  <span>View / Open</span>
+                </a>
+              ` : ''}
+              <a href="${escapeHtml(item.download_url || item.file_url || `/api/content/${item.id}/download/`)}" download class="btn btn-primary">
+                ${ICONS.download}
+                <span>Download</span>
+              </a>
+            </div>
           </div>
         ` : ''}
 
@@ -968,6 +1056,16 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    // Attach lightbox zoom on click inside full page details
+    elements.contentDetailsWrapper.querySelectorAll('[data-action="open-lightbox"]').forEach(el => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const url = el.getAttribute('data-img-url');
+        const title = el.getAttribute('data-title') || '';
+        if (url) openLightbox(url, title);
+      });
+    });
 
     const favBtn = document.getElementById('pageDetailsFavBtn');
     if (favBtn) {
@@ -1057,18 +1155,71 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="card-body">
           <h3 class="card-title" data-action="open-item" data-id="${item.id}" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</h3>
           <span class="card-category-tag" data-action="filter-cat" data-cat="${escapeHtml(item.category)}">${escapeHtml(item.category)}</span>
-          ${item.thumbnailUrl ? `
+
+          ${item.type === 'image' && (item.file_url || item.thumbnailUrl) ? `
+            <div style="width:100%; max-height:160px; overflow:hidden; border-radius:var(--radius-md); margin-top:0.35rem; background:var(--gray-100); border:1px solid var(--border-default); position:relative; cursor:zoom-in;" data-action="open-lightbox" data-img-url="${escapeHtml(item.file_url || item.thumbnailUrl)}" data-title="${escapeHtml(item.title)}">
+              <img src="${escapeHtml(item.file_url || item.thumbnailUrl)}" alt="${escapeHtml(item.title)}" loading="lazy" style="width:100%; height:140px; object-fit:cover;">
+              <div class="image-overlay-badge" style="position:absolute; bottom:6px; right:6px; background:rgba(0,0,0,0.6); color:#fff; padding:0.15rem 0.4rem; border-radius:var(--radius-sm); font-size:0.65rem; display:flex; align-items:center; gap:0.25rem;">
+                ${ICONS.maximize} <span>Zoom</span>
+              </div>
+            </div>
+          ` : (item.thumbnailUrl ? `
             <div style="width:100%; max-height:160px; overflow:hidden; border-radius:var(--radius-md); margin-top:0.35rem; background:var(--gray-100); border:1px solid var(--border-default);">
-              <img src="${item.thumbnailUrl}" alt="${escapeHtml(item.title)}" style="width:100%; height:140px; object-fit:cover;">
+              <img src="${escapeHtml(item.thumbnailUrl)}" alt="${escapeHtml(item.title)}" loading="lazy" style="width:100%; height:140px; object-fit:cover;">
+            </div>
+          ` : '')}
+
+          ${item.type === 'video' && item.file_url ? `
+            <div style="width:100%; border-radius:var(--radius-md); overflow:hidden; margin-top:0.35rem; background:#000; border:1px solid var(--border-default);">
+              <video controls preload="metadata" playsinline style="width:100%; max-height:150px; display:block; background:#000;" src="${escapeHtml(item.file_url)}">
+                Your browser does not support HTML5 video.
+              </video>
             </div>
           ` : ''}
-          ${item.fileData ? `
+
+          ${item.type === 'document' && (item.fileData || item.file_url) ? `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:0.4rem; font-size:0.75rem; color:var(--text-secondary); background:var(--gray-50); border:1px solid var(--border-default); padding:0.4rem 0.55rem; border-radius:var(--radius-md); margin-top:0.35rem;">
+              <div style="display:flex; align-items:center; gap:0.35rem; min-width:0;">
+                <span style="font-size:1.1rem;">📄</span>
+                <div style="min-width:0;">
+                  <div style="font-weight:600; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.fileData?.name || item.file_name || 'Document')}</div>
+                  <div style="font-size:0.65rem; color:var(--text-muted);">${item.fileData?.size ? formatBytes(item.fileData.size) : (item.file_size ? formatBytes(item.file_size) : '')} ${item.file_extension ? `• ${item.file_extension}` : ''}</div>
+                </div>
+              </div>
+              <div style="display:flex; gap:0.25rem; flex-shrink:0;">
+                ${item.file_url ? `
+                  <a href="${escapeHtml(item.file_url)}" target="_blank" rel="noopener noreferrer" class="btn-card-action" style="padding:0.2rem 0.45rem; font-size:0.65rem; background:var(--primary-50); color:var(--primary-700); border:1px solid var(--primary-200); border-radius:var(--radius-sm); text-decoration:none; display:inline-flex; align-items:center; gap:0.2rem;" onclick="event.stopPropagation();" title="Open file in new tab">
+                    ${ICONS.openIcon} <span>Open</span>
+                  </a>
+                ` : ''}
+                <a href="${escapeHtml(item.download_url || item.file_url || `/api/content/${item.id}/download/`)}" download class="btn-card-action" style="padding:0.2rem 0.45rem; font-size:0.65rem; background:var(--gray-100); color:var(--text-secondary); border:1px solid var(--border-default); border-radius:var(--radius-sm); text-decoration:none; display:inline-flex; align-items:center; gap:0.2rem;" onclick="event.stopPropagation();" title="Download file">
+                  ${ICONS.download}
+                </a>
+              </div>
+            </div>
+          ` : (item.fileData ? `
             <div style="display:inline-flex; align-items:center; gap:0.35rem; font-size:0.7rem; color:var(--text-muted); background:var(--gray-50); border:1px solid var(--border-default); padding:0.15rem 0.45rem; border-radius:var(--radius-sm); margin-top:0.25rem;">
               <span>📎 ${escapeHtml(item.fileData.name)}</span>
               <span>(${formatBytes(item.fileData.size)})</span>
             </div>
+          ` : '')}
+
+          ${item.type === 'note' && item.noteBody ? `
+            <div style="margin-top:0.35rem; padding:0.4rem 0.55rem; background:var(--gray-50); border-left:3px solid var(--primary-500); border-radius:0 var(--radius-sm) var(--radius-sm) 0; font-size:0.75rem; color:var(--text-secondary); font-family:var(--font-mono, monospace); line-height:1.4; max-height:75px; overflow:hidden;">
+              ${escapeHtml(item.noteBody.slice(0, 140))}${item.noteBody.length > 140 ? '...' : ''}
+            </div>
           ` : ''}
-          ${item.description ? `<p class="text-xs text-muted" style="line-height:1.4; margin-top:2px;">${escapeHtml(item.description)}</p>` : ''}
+
+          ${item.type === 'link' && item.url ? `
+            <div style="margin-top:0.35rem;">
+              <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:0.3rem; font-size:0.75rem; color:var(--primary-600); text-decoration:none; word-break:break-all;" onclick="event.stopPropagation();">
+                ${ICONS.externalLink}
+                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:220px;">${escapeHtml(item.url)}</span>
+              </a>
+            </div>
+          ` : ''}
+
+          ${item.description ? `<p class="text-xs text-muted" style="line-height:1.4; margin-top:0.25rem;">${escapeHtml(item.description)}</p>` : ''}
           ${tagsHtml ? `<div class="card-tags">${tagsHtml}</div>` : ''}
         </div>
 
@@ -1154,10 +1305,20 @@ document.addEventListener('DOMContentLoaded', () => {
         const item = window.dataStore.getItem(id);
         state.activeDropdownId = null;
         if (item) {
-          const downloadUrl = item.file_url || `/api/content/${item.id}/download/`;
+          const downloadUrl = item.download_url || item.file_url || `/api/content/${item.id}/download/`;
           window.open(downloadUrl, '_blank');
           showToast(`Downloading "${item.fileData ? item.fileData.name : item.title}"...`);
         }
+      });
+    });
+
+    // 3d. Lightbox Modal zoom action
+    container.querySelectorAll('[data-action="open-lightbox"]').forEach(el => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const url = el.getAttribute('data-img-url');
+        const title = el.getAttribute('data-title') || '';
+        if (url) openLightbox(url, title);
       });
     });
 
@@ -1199,10 +1360,10 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     });
 
-    // 7. Clicking anywhere on the card opens Details Modal
+    // 7. Clicking anywhere on the card opens Details Modal (ignoring video controls, links, buttons)
     container.querySelectorAll('.content-card').forEach(card => {
       card.addEventListener('click', (e) => {
-        if (e.target.closest('[data-action]') || e.target.closest('.card-menu-wrapper') || e.target.closest('a')) return;
+        if (e.target.closest('[data-action]') || e.target.closest('.card-menu-wrapper') || e.target.closest('a') || e.target.closest('video') || e.target.tagName === 'VIDEO') return;
         const id = card.getAttribute('data-item-id');
         openDetailsModal(id);
       });
@@ -1639,6 +1800,7 @@ document.addEventListener('DOMContentLoaded', () => {
       elements.docFileRemoveBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         addFormState.documentFile = null;
+        addFormState.file = null;
         elements.documentFileInput.value = '';
         elements.documentFileInfo.style.display = 'none';
         elements.documentDropzone.style.display = 'flex';
@@ -1647,11 +1809,8 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const handleDocumentFile = (file) => {
-    addFormState.documentFile = {
-      name: file.name,
-      size: file.size,
-      type: file.type
-    };
+    addFormState.documentFile = file;
+    addFormState.file = file;
 
     if (elements.docFileName) elements.docFileName.textContent = file.name;
     if (elements.docFileSize) elements.docFileSize.textContent = formatBytes(file.size);
@@ -1708,6 +1867,7 @@ document.addEventListener('DOMContentLoaded', () => {
         e.stopPropagation();
         addFormState.imageFile = null;
         addFormState.imagePreviewUrl = null;
+        addFormState.file = null;
         elements.imageFileInput.value = '';
         elements.imagePreviewContainer.style.display = 'none';
         elements.imageDropzone.style.display = 'flex';
@@ -1716,16 +1876,13 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const handleImageFile = (file) => {
-    if (!file.type.startsWith('image/')) {
-      showToast('Please select a valid image file');
+    if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp|gif)$/i.test(file.name)) {
+      showToast('Please select a valid image file (JPG, PNG, WEBP, GIF)');
       return;
     }
 
-    addFormState.imageFile = {
-      name: file.name,
-      size: file.size,
-      type: file.type
-    };
+    addFormState.imageFile = file;
+    addFormState.file = file;
 
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -1785,6 +1942,15 @@ document.addEventListener('DOMContentLoaded', () => {
       elements.videoFileRemoveBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         addFormState.videoFile = null;
+        addFormState.file = null;
+        if (addFormState.videoPreviewUrl) {
+          URL.revokeObjectURL(addFormState.videoPreviewUrl);
+          addFormState.videoPreviewUrl = null;
+        }
+        if (elements.videoPreviewPlayer) {
+          elements.videoPreviewPlayer.src = '';
+          elements.videoPreviewPlayer.style.display = 'none';
+        }
         elements.videoFileInput.value = '';
         elements.videoFileInfo.style.display = 'none';
         elements.videoDropzone.style.display = 'flex';
@@ -1793,14 +1959,27 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const handleVideoFile = (file) => {
-    addFormState.videoFile = {
-      name: file.name,
-      size: file.size,
-      type: file.type
-    };
+    if (!file.type.startsWith('video/') && !/\.(mp4|webm|mov)$/i.test(file.name)) {
+      showToast('Please select a valid video file (MP4, WEBM, MOV)');
+      return;
+    }
+
+    addFormState.videoFile = file;
+    addFormState.file = file;
 
     if (elements.videoFileName) elements.videoFileName.textContent = file.name;
     if (elements.videoFileSize) elements.videoFileSize.textContent = formatBytes(file.size);
+
+    // HTML5 Video preview
+    if (elements.videoPreviewPlayer) {
+      if (addFormState.videoPreviewUrl) {
+        URL.revokeObjectURL(addFormState.videoPreviewUrl);
+      }
+      const previewUrl = URL.createObjectURL(file);
+      addFormState.videoPreviewUrl = previewUrl;
+      elements.videoPreviewPlayer.src = previewUrl;
+      elements.videoPreviewPlayer.style.display = 'block';
+    }
 
     if (elements.addPageTitle && !elements.addPageTitle.value.trim()) {
       const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
@@ -1960,9 +2139,30 @@ document.addEventListener('DOMContentLoaded', () => {
         elements.addNoteContent.closest('.note-editor-wrapper')?.classList.add('is-invalid');
         if (!firstErrorField) firstErrorField = elements.addNoteContent;
       }
+    } else if (addFormState.type === 'image') {
+      const secUrl = elements.addSecondaryUrl ? elements.addSecondaryUrl.value.trim() : '';
+      if (!addFormState.imageFile && !secUrl) {
+        isValid = false;
+        showToast('Please select an image file to upload (JPG, PNG, WEBP, GIF).');
+        if (!firstErrorField && elements.imageDropzone) elements.imageDropzone.scrollIntoView({ behavior: 'smooth' });
+      }
+    } else if (addFormState.type === 'document') {
+      const secUrl = elements.addSecondaryUrl ? elements.addSecondaryUrl.value.trim() : '';
+      if (!addFormState.documentFile && !secUrl) {
+        isValid = false;
+        showToast('Please select a document file to upload (PDF, Word, Text, PPT).');
+        if (!firstErrorField && elements.documentDropzone) elements.documentDropzone.scrollIntoView({ behavior: 'smooth' });
+      }
+    } else if (addFormState.type === 'video') {
+      const secUrl = elements.addSecondaryUrl ? elements.addSecondaryUrl.value.trim() : '';
+      if (!addFormState.videoFile && !secUrl) {
+        isValid = false;
+        showToast('Please select a video file to upload (MP4, WEBM, MOV) or enter a video URL.');
+        if (!firstErrorField && elements.videoDropzone) elements.videoDropzone.scrollIntoView({ behavior: 'smooth' });
+      }
     }
 
-    if (!isValid && firstErrorField) {
+    if (!isValid && firstErrorField && typeof firstErrorField.focus === 'function') {
       firstErrorField.focus();
     }
 
@@ -1993,6 +2193,15 @@ document.addEventListener('DOMContentLoaded', () => {
     addFormState.imageFile = null;
     addFormState.imagePreviewUrl = null;
     addFormState.videoFile = null;
+    addFormState.file = null;
+    if (addFormState.videoPreviewUrl) {
+      URL.revokeObjectURL(addFormState.videoPreviewUrl);
+      addFormState.videoPreviewUrl = null;
+    }
+    if (elements.videoPreviewPlayer) {
+      elements.videoPreviewPlayer.src = '';
+      elements.videoPreviewPlayer.style.display = 'none';
+    }
 
     renderTagChips();
     clearValidationErrors();
@@ -2092,6 +2301,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       (async () => {
         try {
+          const fileToUpload = addFormState.file || addFormState.imageFile || addFormState.documentFile || addFormState.videoFile || null;
           await window.dataStore.addItem({
             title,
             type,
@@ -2101,7 +2311,8 @@ document.addEventListener('DOMContentLoaded', () => {
             url: finalUrl,
             isFavorite: addFormState.isFavorite,
             thumbnailUrl: addFormState.imagePreviewUrl || '',
-            fileData: addFormState.imageFile || addFormState.documentFile || addFormState.videoFile || null,
+            file: fileToUpload,
+            fileData: fileToUpload,
             noteBody: elements.addNoteContent ? elements.addNoteContent.value.trim() : ''
           });
 
@@ -2289,6 +2500,27 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('contentUrl').value = item.url || '';
     document.getElementById('contentDescription').value = item.description || '';
 
+    if (elements.editFileGroup) {
+      if (['image', 'document', 'video'].includes(item.type)) {
+        elements.editFileGroup.style.display = 'block';
+        if (elements.editFileInput) elements.editFileInput.value = '';
+        if (elements.editCurrentFileName) {
+          const fileName = item.fileData?.name || item.file_name || (item.file ? String(item.file).split('/').pop() : 'None');
+          elements.editCurrentFileName.textContent = `Current file: ${fileName}`;
+        }
+        if (elements.editCurrentFileDownload) {
+          if (item.file_url) {
+            elements.editCurrentFileDownload.href = item.file_url;
+            elements.editCurrentFileDownload.style.display = 'inline-block';
+          } else {
+            elements.editCurrentFileDownload.style.display = 'none';
+          }
+        }
+      } else {
+        elements.editFileGroup.style.display = 'none';
+      }
+    }
+
     elements.modalOverlay.classList.add('active');
     document.body.style.overflow = 'hidden';
     const firstInput = document.getElementById('contentTitle');
@@ -2300,6 +2532,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.style.overflow = '';
     if (elements.addContentForm) elements.addContentForm.reset();
     if (elements.contentEditId) elements.contentEditId.value = '';
+    if (elements.editFileInput) elements.editFileInput.value = '';
+    if (elements.editFileGroup) elements.editFileGroup.style.display = 'none';
   };
 
   if (elements.modalCloseBtn) elements.modalCloseBtn.addEventListener('click', closeModal);
@@ -2329,17 +2563,26 @@ document.addEventListener('DOMContentLoaded', () => {
         ? tagsString.split(',').map(t => t.trim()).filter(Boolean)
         : [];
 
+      const replacementFile = elements.editFileInput && elements.editFileInput.files.length > 0
+        ? elements.editFileInput.files[0]
+        : null;
+
       if (editId) {
         (async () => {
           try {
-            const updated = await window.dataStore.updateItem(editId, {
+            const payload = {
               title,
               type,
               category,
               tags,
               description,
               url
-            });
+            };
+            if (replacementFile) {
+              payload.file = replacementFile;
+              payload.fileData = replacementFile;
+            }
+            const updated = await window.dataStore.updateItem(editId, payload);
             closeModal();
             showToast(`Saved changes to "${updated.title}" in database`);
           } catch (err) {

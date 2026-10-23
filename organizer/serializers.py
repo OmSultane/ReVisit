@@ -146,7 +146,9 @@ class ContentSerializer(serializers.ModelSerializer):
     category = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     category_id = serializers.IntegerField(required=False, allow_null=True, write_only=True)
     tags = TagListField(required=False)
+    file = serializers.FileField(required=False, allow_null=True)
     file_url = serializers.SerializerMethodField()
+    download_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Content
@@ -156,20 +158,55 @@ class ContentSerializer(serializers.ModelSerializer):
             'storage_type',
             'file_name',
             'file_size',
+            'file_type',
             'created_at',
             'updated_at'
         ]
 
+    def _get_auth_token_param(self, request):
+        if not request:
+            return ''
+        token = getattr(getattr(request, 'auth', None), 'key', None)
+        if not token and hasattr(request, 'user') and request.user.is_authenticated:
+            try:
+                from rest_framework.authtoken.models import Token
+                t = Token.objects.filter(user=request.user).first()
+                if t:
+                    token = t.key
+            except Exception:
+                pass
+        return f"?token={token}" if token else ''
+
     def get_file_url(self, obj):
         if obj.file:
             request = self.context.get('request')
+            token_param = self._get_auth_token_param(request)
+            url = f"/api/content/{obj.id}/file/{token_param}"
             if request:
-                return request.build_absolute_uri(obj.file.url)
-            return obj.file.url
+                return request.build_absolute_uri(url)
+            return url
+        return None
+
+    def get_download_url(self, obj):
+        if obj.file:
+            request = self.context.get('request')
+            token_param = self._get_auth_token_param(request)
+            url = f"/api/content/{obj.id}/download/{token_param}"
+            if request:
+                return request.build_absolute_uri(url)
+            return url
         return None
 
     def to_internal_value(self, data):
         mutable_data = data.dict() if hasattr(data, 'dict') else dict(data)
+
+        # Inspect request.FILES in case file was attached in multipart form
+        request = self.context.get('request')
+        if request and hasattr(request, 'FILES'):
+            if 'file' in request.FILES:
+                mutable_data['file'] = request.FILES['file']
+            elif 'fileData' in request.FILES:
+                mutable_data['file'] = request.FILES['fileData']
 
         # Normalize camelCase inputs to model snake_case fields
         if 'type' in mutable_data and 'content_type' not in mutable_data:
@@ -192,6 +229,41 @@ class ContentSerializer(serializers.ModelSerializer):
 
         return super().to_internal_value(mutable_data)
 
+    def validate(self, attrs):
+        content_type = attrs.get('content_type')
+        if not content_type and self.instance:
+            content_type = self.instance.content_type
+
+        file = attrs.get('file')
+        url = attrs.get('url') if 'url' in attrs else (self.instance.url if self.instance else None)
+        note_body = attrs.get('note_body') if 'note_body' in attrs else (self.instance.note_body if self.instance else None)
+
+        is_update = self.instance is not None
+        existing_file = self.instance.file if self.instance else None
+
+        from organizer.validators import validate_content_payload
+        try:
+            detected_mime = validate_content_payload(
+                content_type=content_type,
+                file=file,
+                url=url,
+                note_body=note_body,
+                is_update=is_update,
+                existing_file=existing_file
+            )
+            if detected_mime and file:
+                attrs['file_type'] = detected_mime
+        except serializers.ValidationError:
+            raise
+        except Exception as e:
+            if hasattr(e, 'message_dict'):
+                raise serializers.ValidationError(e.message_dict)
+            elif hasattr(e, 'messages'):
+                raise serializers.ValidationError({'file': e.messages[0]})
+            raise serializers.ValidationError({'file': str(e)})
+
+        return attrs
+
     def to_representation(self, instance):
         import os
         from django.utils import timezone
@@ -207,15 +279,23 @@ class ContentSerializer(serializers.ModelSerializer):
 
         # File & Media
         file_url = self.get_file_url(instance)
+        download_url = self.get_download_url(instance)
         data['file_url'] = file_url
+        data['download_url'] = download_url
         data['thumbnailUrl'] = file_url if instance.content_type == 'image' and file_url else ''
+
         if instance.file:
+            ext = os.path.splitext(instance.file_name or instance.file.name)[1].lower().replace('.', '')
             data['fileData'] = {
                 'name': instance.file_name or os.path.basename(instance.file.name),
-                'size': instance.file_size or 0
+                'size': instance.file_size or 0,
+                'type': instance.file_type or '',
+                'extension': ext.upper()
             }
+            data['file_extension'] = ext.upper()
         else:
             data['fileData'] = None
+            data['file_extension'] = ''
 
         # Frontend camelCase aliases
         data['type'] = instance.content_type
@@ -226,7 +306,7 @@ class ContentSerializer(serializers.ModelSerializer):
         data['revisitStatus'] = instance.revisit_status
         data['resourceType'] = instance.resource_type or instance.content_type.capitalize()
         data['platform'] = instance.platform or (
-            'YouTube' if instance.content_type == 'video' else ('Website' if instance.storage_type == 'external' else '')
+            'YouTube' if instance.content_type == 'video' and instance.url else ('Website' if instance.storage_type == 'external' else '')
         )
 
         # Relative date & timestamp
@@ -277,6 +357,14 @@ class ContentSerializer(serializers.ModelSerializer):
         if category:
             validated_data['category'] = category
 
+        uploaded_file = validated_data.get('file')
+        if uploaded_file:
+            validated_data['storage_type'] = 'stored'
+            if 'file_name' not in validated_data or not validated_data['file_name']:
+                validated_data['file_name'] = getattr(uploaded_file, 'name', '')
+            if 'file_size' not in validated_data or not validated_data['file_size']:
+                validated_data['file_size'] = getattr(uploaded_file, 'size', None)
+
         content = Content.objects.create(**validated_data)
 
         if tags_data is not None and user:
@@ -318,10 +406,31 @@ class ContentSerializer(serializers.ModelSerializer):
                         name=cat_str
                     )
 
+        old_file_name = instance.file.name if instance.file else None
+        replacement_file = validated_data.get('file')
+
+        if replacement_file:
+            instance.storage_type = 'stored'
+            instance.file_name = getattr(replacement_file, 'name', '')
+            instance.file_size = getattr(replacement_file, 'size', None)
+            if 'file_type' in validated_data:
+                instance.file_type = validated_data['file_type']
+
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
 
         instance.save()
+
+        # Clean up previous file only after successful save and if replaced
+        if replacement_file and old_file_name and old_file_name != instance.file.name:
+            try:
+                storage = instance.file.storage
+                if storage.exists(old_file_name):
+                    other_refs = Content.objects.filter(file=old_file_name).exclude(pk=instance.pk).exists()
+                    if not other_refs:
+                        storage.delete(old_file_name)
+            except Exception:
+                pass
 
         if tags_data is not None and user:
             instance.tags.clear()
