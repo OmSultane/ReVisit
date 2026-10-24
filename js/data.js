@@ -7,14 +7,21 @@
  */
 
 const AUTH_TOKEN_KEY = 'dv_auth_token';
+const USER_CACHE_KEY = 'dv_current_user';
 
 class ContentDataStore {
   constructor() {
     this.categories = [];
     this.items = [];
+    this.tasks = [];
     this.listeners = [];
     this.token = localStorage.getItem(AUTH_TOKEN_KEY) || '';
-    this.currentUser = null;
+    try {
+      const cachedUser = localStorage.getItem(USER_CACHE_KEY);
+      this.currentUser = cachedUser ? JSON.parse(cachedUser) : null;
+    } catch (e) {
+      this.currentUser = null;
+    }
     this.isLoaded = false;
     this.isLoading = false;
     this.lastError = null;
@@ -97,6 +104,7 @@ class ContentDataStore {
       if (res.ok) {
         const data = await res.json();
         this.currentUser = data.user || data;
+        localStorage.setItem(USER_CACHE_KEY, JSON.stringify(this.currentUser));
         if (data.token) {
           this.token = data.token;
           localStorage.setItem(AUTH_TOKEN_KEY, this.token);
@@ -109,8 +117,12 @@ class ContentDataStore {
     }
 
     this.currentUser = null;
+    this.token = '';
+    localStorage.removeItem(USER_CACHE_KEY);
+    localStorage.removeItem(AUTH_TOKEN_KEY);
     this.items = [];
     this.categories = [];
+    this.tasks = [];
     this.notify();
     return null;
   }
@@ -132,6 +144,7 @@ class ContentDataStore {
     }
 
     this.currentUser = data.user || data;
+    localStorage.setItem(USER_CACHE_KEY, JSON.stringify(this.currentUser));
     if (data.token) {
       this.token = data.token;
       localStorage.setItem(AUTH_TOKEN_KEY, this.token);
@@ -168,6 +181,7 @@ class ContentDataStore {
     }
 
     this.currentUser = data.user || data;
+    localStorage.setItem(USER_CACHE_KEY, JSON.stringify(this.currentUser));
     if (data.token) {
       this.token = data.token;
       localStorage.setItem(AUTH_TOKEN_KEY, this.token);
@@ -189,9 +203,11 @@ class ContentDataStore {
     this.currentUser = null;
     this.token = '';
     localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(USER_CACHE_KEY);
     localStorage.removeItem('dv_user_profile');
     this.items = [];
     this.categories = [];
+    this.tasks = [];
     this.notify();
   }
 
@@ -214,14 +230,16 @@ class ContentDataStore {
     if (!this.currentUser) {
       this.categories = [];
       this.items = [];
+      this.tasks = [];
       this.notify();
       return;
     }
 
     try {
-      const [catRes, contentRes] = await Promise.all([
+      const [catRes, contentRes, taskRes] = await Promise.all([
         this.apiFetch('/api/categories/'),
-        this.apiFetch('/api/content/')
+        this.apiFetch('/api/content/'),
+        this.apiFetch('/api/tasks/')
       ]);
 
       if (catRes.ok) {
@@ -232,6 +250,11 @@ class ContentDataStore {
       if (contentRes.ok) {
         const items = await contentRes.json();
         this.items = Array.isArray(items) ? items : (items.results || []);
+      }
+
+      if (taskRes && taskRes.ok) {
+        const tasks = await taskRes.json();
+        this.tasks = Array.isArray(tasks) ? tasks : (tasks.results || []);
       }
 
       this.notify();
@@ -289,6 +312,8 @@ class ContentDataStore {
     const links = this.items.filter(i => (i.type || i.content_type) === 'link').length;
     const favorites = this.items.filter(i => Boolean(i.isFavorite || i.is_favorite)).length;
 
+    const taskStats = this.getTaskStats ? this.getTaskStats() : { total: 0, pending: 0, completed: 0, highPriority: 0, overdue: 0 };
+
     return {
       total,
       documents,
@@ -297,7 +322,12 @@ class ContentDataStore {
       notes,
       links,
       favorites,
-      categoriesCount: this.categories.length
+      categoriesCount: this.categories.length,
+      tasksTotal: taskStats.total,
+      tasksPending: taskStats.pending,
+      tasksCompleted: taskStats.completed,
+      tasksHighPriority: taskStats.highPriority,
+      tasksOverdue: taskStats.overdue
     };
   }
 
@@ -650,6 +680,260 @@ class ContentDataStore {
     } catch (e) {
       console.warn('Failed to delete category on server:', e);
     }
+    return removed;
+  }
+
+  // ==========================================================================
+  // Task Management (To-Do List / Task Manager)
+  // ==========================================================================
+  getTasks() {
+    return [...this.tasks];
+  }
+
+  getTask(taskId) {
+    if (taskId === null || taskId === undefined) return null;
+    return this.tasks.find(t => String(t.id) === String(taskId)) || null;
+  }
+
+  getTaskStats() {
+    const total = this.tasks.length;
+    const completed = this.tasks.filter(t => Boolean(t.is_completed || t.isCompleted)).length;
+    const pending = total - completed;
+    const highPriority = this.tasks.filter(t => !Boolean(t.is_completed || t.isCompleted) && (t.priority || '').toLowerCase() === 'high').length;
+
+    // Overdue count: incomplete tasks with due date in the past
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const overdue = this.tasks.filter(t => {
+      if (Boolean(t.is_completed || t.isCompleted)) return false;
+      const dStr = t.due_date || t.dueDate;
+      if (!dStr) return false;
+      const d = new Date(dStr + 'T00:00:00');
+      return !isNaN(d) && d < today;
+    }).length;
+
+    return {
+      total,
+      pending,
+      completed,
+      highPriority,
+      overdue
+    };
+  }
+
+  getUpcomingTasks(limit = 4) {
+    const incomplete = this.tasks.filter(t => !Boolean(t.is_completed || t.isCompleted));
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    return incomplete.sort((a, b) => {
+      const dateA = (a.due_date || a.dueDate) ? new Date((a.due_date || a.dueDate) + 'T00:00:00') : null;
+      const dateB = (b.due_date || b.dueDate) ? new Date((b.due_date || b.dueDate) + 'T00:00:00') : null;
+
+      // Both have due dates
+      if (dateA && dateB) return dateA - dateB;
+      // Only A has due date: A comes first
+      if (dateA && !dateB) return -1;
+      // Only B has due date: B comes first
+      if (!dateA && dateB) return 1;
+
+      // Neither has due date: sort by priority (high > medium > low), then created_at
+      const prioOrder = { high: 1, medium: 2, low: 3 };
+      const prioA = prioOrder[(a.priority || '').toLowerCase()] || 4;
+      const prioB = prioOrder[(b.priority || '').toLowerCase()] || 4;
+      if (prioA !== prioB) return prioA - prioB;
+
+      const timeA = new Date(a.created_at || 0).getTime();
+      const timeB = new Date(b.created_at || 0).getTime();
+      return timeB - timeA;
+    }).slice(0, limit);
+  }
+
+  filterTasks({ search = '', status = 'all', priority = 'all', sort = 'recent' } = {}) {
+    const q = search.trim().toLowerCase();
+
+    let filtered = this.tasks.filter(task => {
+      const isComp = Boolean(task.is_completed || task.isCompleted);
+      const prio = (task.priority || 'medium').toLowerCase();
+
+      // Search match (title, description)
+      if (q) {
+        const titleMatch = (task.title || '').toLowerCase().includes(q);
+        const descMatch = (task.description || '').toLowerCase().includes(q);
+        if (!titleMatch && !descMatch) return false;
+      }
+
+      // Status filter
+      if (status === 'pending' && isComp) return false;
+      if (status === 'completed' && !isComp) return false;
+      if (status === 'high' && (isComp || prio !== 'high')) return false;
+
+      // Priority filter
+      if (priority !== 'all' && prio !== priority.toLowerCase()) return false;
+
+      return true;
+    });
+
+    // Sorting
+    filtered.sort((a, b) => {
+      const isCompA = Boolean(a.is_completed || a.isCompleted);
+      const isCompB = Boolean(b.is_completed || b.isCompleted);
+
+      // Keep active tasks above completed tasks by default unless explicitly sorted
+      if (status === 'all' && isCompA !== isCompB) {
+        return isCompA ? 1 : -1;
+      }
+
+      if (sort === 'due-date' || sort === 'due_date') {
+        const dateA = (a.due_date || a.dueDate) ? new Date((a.due_date || a.dueDate) + 'T00:00:00') : null;
+        const dateB = (b.due_date || b.dueDate) ? new Date((b.due_date || b.dueDate) + 'T00:00:00') : null;
+        if (dateA && dateB) return dateA - dateB;
+        if (dateA && !dateB) return -1;
+        if (!dateA && dateB) return 1;
+        return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+      } else if (sort === 'priority') {
+        const prioOrder = { high: 1, medium: 2, low: 3 };
+        const pA = prioOrder[(a.priority || '').toLowerCase()] || 4;
+        const pB = prioOrder[(b.priority || '').toLowerCase()] || 4;
+        if (pA !== pB) return pA - pB;
+        return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+      } else if (sort === 'oldest') {
+        return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+      } else if (sort === 'title') {
+        return (a.title || '').localeCompare(b.title || '');
+      } else {
+        // Default: 'recent'
+        return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+      }
+    });
+
+    return filtered;
+  }
+
+  async addTask({ title, description = '', dueDate = null, priority = 'medium', isCompleted = false }) {
+    const trimmedTitle = title ? title.trim() : '';
+    if (!trimmedTitle) {
+      throw new Error('Task title is required.');
+    }
+
+    const payload = {
+      title: trimmedTitle,
+      description: description ? description.trim() : '',
+      due_date: dueDate || null,
+      priority: (priority || 'medium').toLowerCase(),
+      is_completed: Boolean(isCompleted)
+    };
+
+    const response = await this.apiFetch('/api/tasks/', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      let msg = 'Failed to create task';
+      if (err && typeof err === 'object') {
+        msg = Object.values(err).flat().join(' ');
+      }
+      throw new Error(msg);
+    }
+
+    const newTask = await response.json();
+    this.tasks.unshift(newTask);
+    this.notify();
+    return newTask;
+  }
+
+  async updateTask(taskId, updates) {
+    const existingIndex = this.tasks.findIndex(t => String(t.id) === String(taskId));
+    if (existingIndex === -1) {
+      throw new Error('Task not found.');
+    }
+
+    const payload = {};
+    if (updates.title !== undefined) payload.title = updates.title.trim();
+    if (updates.description !== undefined) payload.description = updates.description.trim();
+    if (updates.dueDate !== undefined) payload.due_date = updates.dueDate || null;
+    if (updates.due_date !== undefined) payload.due_date = updates.due_date || null;
+    if (updates.priority !== undefined) payload.priority = updates.priority.toLowerCase();
+    if (updates.isCompleted !== undefined) payload.is_completed = Boolean(updates.isCompleted);
+    if (updates.is_completed !== undefined) payload.is_completed = Boolean(updates.is_completed);
+
+    const response = await this.apiFetch(`/api/tasks/${taskId}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      let msg = 'Failed to update task';
+      if (err && typeof err === 'object') {
+        msg = Object.values(err).flat().join(' ');
+      }
+      throw new Error(msg);
+    }
+
+    const updatedTask = await response.json();
+    this.tasks[existingIndex] = updatedTask;
+    this.notify();
+    return updatedTask;
+  }
+
+  async toggleTaskComplete(taskId) {
+    const task = this.getTask(taskId);
+    if (!task) return null;
+
+    // Optimistic toggle in local memory
+    const prevStatus = Boolean(task.is_completed || task.isCompleted);
+    const newStatus = !prevStatus;
+    task.is_completed = newStatus;
+    task.isCompleted = newStatus;
+    this.notify();
+
+    try {
+      const response = await this.apiFetch(`/api/tasks/${taskId}/toggle-complete/`, {
+        method: 'POST'
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        Object.assign(task, data);
+        this.notify();
+      } else {
+        // Revert on error
+        task.is_completed = prevStatus;
+        task.isCompleted = prevStatus;
+        this.notify();
+        throw new Error(`Failed to update task completion (HTTP ${response.status})`);
+      }
+    } catch (e) {
+      task.is_completed = prevStatus;
+      task.isCompleted = prevStatus;
+      this.notify();
+      throw e;
+    }
+
+    return task;
+  }
+
+  async deleteTask(taskId) {
+    const index = this.tasks.findIndex(t => String(t.id) === String(taskId));
+    if (index === -1) return null;
+
+    const removed = this.tasks.splice(index, 1)[0];
+    this.notify();
+
+    try {
+      const response = await this.apiFetch(`/api/tasks/${taskId}/`, {
+        method: 'DELETE'
+      });
+      if (!response.ok && response.status !== 204) {
+        console.warn(`Server responded with ${response.status} upon task deletion.`);
+      }
+    } catch (e) {
+      console.warn('Failed to delete task from server:', e);
+    }
+
     return removed;
   }
 

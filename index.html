@@ -100,6 +100,18 @@
                 <span class="nav-count-badge" id="navCategoriesBadge">6</span>
               </a>
             </li>
+            <li>
+              <a href="#tasks" class="nav-item-link" data-nav="tasks" id="navTasks">
+                <div class="nav-item-content">
+                  <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m9 11 3 3L22 4"/>
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                  </svg>
+                  <span>To-Do List</span>
+                </div>
+                <span class="nav-count-badge" id="navTasksBadge">0</span>
+              </a>
+            </li>
           </ul>
         </div>
 
@@ -250,6 +262,28 @@
               <span class="text-xs text-muted">Click a category to filter</span>
             </div>
             <div class="categories-grid" id="categoriesContainer">
+              <!-- Dynamically populated by app.js -->
+            </div>
+          </section>
+
+          <!-- 3.5 Action Items / Upcoming Tasks Section -->
+          <section id="dashboardTasksSection" class="dashboard-tasks-section" aria-label="Upcoming Tasks">
+            <div class="section-header">
+              <div class="section-title-wrap">
+                <h2 class="section-title">Action Items &amp; Tasks</h2>
+                <span class="section-count-badge" id="dashboardTasksBadge">0 pending</span>
+              </div>
+              <div class="section-actions" style="display: flex; gap: 0.5rem; align-items: center;">
+                <button type="button" class="btn btn-secondary btn-sm" id="dashboardAddTaskBtn" style="padding: 0.35rem 0.75rem; font-size: var(--text-xs);">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  <span>New Task</span>
+                </button>
+                <a href="#tasks" class="btn btn-secondary btn-sm" style="padding: 0.35rem 0.75rem; font-size: var(--text-xs); text-decoration: none;">
+                  <span>View All &rarr;</span>
+                </a>
+              </div>
+            </div>
+            <div class="dashboard-tasks-container" id="dashboardTasksContainer">
               <!-- Dynamically populated by app.js -->
             </div>
           </section>
@@ -1080,6 +1114,116 @@
           </section>
         </div>
 
+        <!-- VIEW 7.5: TO-DO LIST / TASKS VIEW -->
+        <div id="tasksView" class="page-view hidden">
+          <!-- 1. Header -->
+          <section class="welcome-section" aria-label="Tasks Header">
+            <div class="welcome-text">
+              <h1 class="welcome-title">My Tasks</h1>
+              <p class="welcome-subtitle">Manage your daily priorities, deadlines, and action items alongside your content.</p>
+            </div>
+            <div class="welcome-actions">
+              <button class="btn btn-primary" id="openAddTaskModalBtn">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+                <span>Add Task</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 2. Compact Summary Metrics -->
+          <section class="task-summary-section" aria-label="Tasks Overview Metrics">
+            <div class="task-summary-grid">
+              <div class="task-metric-card" id="taskMetricTotal">
+                <div class="task-metric-icon metric-icon-total">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                </div>
+                <div class="task-metric-details">
+                  <span class="task-metric-value" id="taskStatTotal">0</span>
+                  <span class="task-metric-label">Total Tasks</span>
+                </div>
+              </div>
+
+              <div class="task-metric-card" id="taskMetricPending">
+                <div class="task-metric-icon metric-icon-pending">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                </div>
+                <div class="task-metric-details">
+                  <span class="task-metric-value" id="taskStatPending">0</span>
+                  <span class="task-metric-label">Pending</span>
+                </div>
+              </div>
+
+              <div class="task-metric-card" id="taskMetricCompleted">
+                <div class="task-metric-icon metric-icon-completed">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                </div>
+                <div class="task-metric-details">
+                  <span class="task-metric-value" id="taskStatCompleted">0</span>
+                  <span class="task-metric-label">Completed</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 3. Toolbar: Filters & Sorting -->
+          <section class="task-toolbar-section" aria-label="Task Filters and Sorting">
+            <div class="task-toolbar">
+              <div class="task-filter-pills" id="taskFilterPillsContainer" role="tablist" aria-label="Filter tasks">
+                <button class="filter-pill active" data-task-filter="all">All Tasks</button>
+                <button class="filter-pill" data-task-filter="pending">Pending</button>
+                <button class="filter-pill" data-task-filter="completed">Completed</button>
+                <button class="filter-pill" data-task-filter="high">High Priority</button>
+              </div>
+
+              <div class="task-toolbar-right">
+                <div class="task-search-wrapper">
+                  <svg class="task-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                  <input type="text" id="taskSearchInput" class="task-search-input" placeholder="Search tasks..." aria-label="Search tasks">
+                </div>
+
+                <div class="task-sort-wrapper">
+                  <label for="taskSortSelect" class="text-xs text-muted" style="white-space: nowrap;">Sort by:</label>
+                  <select id="taskSortSelect" class="form-select form-select-sm" style="width: auto; min-width: 140px;">
+                    <option value="recent">Recently Added</option>
+                    <option value="due-date">Due Date</option>
+                    <option value="priority">Priority</option>
+                    <option value="oldest">Oldest First</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4. Task List Container -->
+          <section class="tasks-container-section" aria-label="Tasks List">
+            <div class="tasks-list" id="tasksListContainer">
+              <!-- Dynamically populated by app.js -->
+            </div>
+
+            <!-- Empty State -->
+            <div id="tasksEmptyState" class="empty-state hidden" style="display: none;">
+              <div class="empty-state-icon">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m9 11 3 3L22 4"/>
+                  <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                </svg>
+              </div>
+              <h3 class="empty-state-title" id="tasksEmptyTitle">No tasks found</h3>
+              <p class="empty-state-desc" id="tasksEmptyDesc">Stay on top of your work and daily goals. Add your first task to get started.</p>
+              <button class="btn btn-primary" id="tasksEmptyAddBtn" style="margin-top: 1rem;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span>Add Your First Task</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
         <!-- VIEW 8: LOGIN VIEW -->
         <div id="loginView" class="page-view hidden">
           <div class="auth-wrapper">
@@ -1536,6 +1680,108 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       Task Create & Edit Modal Dialog
+       ==================================================================== -->
+  <div class="modal-overlay" id="taskModal" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+    <div class="modal-dialog" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="taskModalTitle">Add New Task</h3>
+        <button class="modal-close-btn" id="closeTaskModalBtn" aria-label="Close dialog">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <form class="modal-form" id="taskForm" novalidate>
+        <input type="hidden" id="taskEditId" value="">
+
+        <!-- Title -->
+        <div class="form-group">
+          <label class="form-label" for="taskTitleInput">Task Title <span style="color: var(--accent-rose-text); font-weight: bold;">*</span></label>
+          <input type="text" id="taskTitleInput" class="form-input" placeholder="e.g., Review technical specification" required maxlength="255">
+          <div class="form-error-msg" id="taskTitleError" style="display: none; margin-top: 0.35rem;">Please enter a task title.</div>
+        </div>
+
+        <!-- Description -->
+        <div class="form-group">
+          <label class="form-label" for="taskDescInput">Description <span class="text-xs text-muted" style="font-weight: normal;">(optional)</span></label>
+          <textarea id="taskDescInput" class="form-textarea" rows="3" placeholder="Add helpful context, notes, or links..."></textarea>
+        </div>
+
+        <!-- Two Columns: Due Date & Priority -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+          <div class="form-group">
+            <label class="form-label" for="taskDueDateInput">Due Date <span class="text-xs text-muted" style="font-weight: normal;">(optional)</span></label>
+            <input type="date" id="taskDueDateInput" class="form-input">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="taskPriorityInput">Priority</label>
+            <select id="taskPriorityInput" class="form-select">
+              <option value="low">Low Priority</option>
+              <option value="medium" selected>Medium Priority</option>
+              <option value="high">High Priority</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Status (shown on edit) -->
+        <div class="form-group" id="taskStatusGroup" style="display: none;">
+          <label class="form-label" for="taskStatusInput">Status</label>
+          <select id="taskStatusInput" class="form-select">
+            <option value="pending" selected>Pending</option>
+            <option value="completed">Completed</option>
+          </select>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="cancelTaskBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="saveTaskBtn">
+            <span>Save Task</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       Task Delete Confirmation Modal Dialog
+       ==================================================================== -->
+  <div class="modal-overlay" id="taskDeleteModal" role="dialog" aria-modal="true" aria-labelledby="taskDeleteModalTitle">
+    <div class="modal-dialog" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="taskDeleteModalTitle">Delete Task</h3>
+        <button class="modal-close-btn" id="closeTaskDeleteModalBtn" aria-label="Close dialog">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body" style="padding: 1.25rem 1.5rem;">
+        <p style="color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.5;">
+          Are you sure you want to delete this task?
+        </p>
+        <div id="deleteTaskTitleDisplay" style="margin-top: 0.75rem; padding: 0.75rem 1rem; background: var(--bg-surface-alt, var(--gray-50)); border: 1px solid var(--border-default); border-radius: var(--radius-md); font-weight: 600; font-size: var(--text-sm); color: var(--text-primary); word-break: break-word;">
+        </div>
+        <p style="margin-top: 0.75rem; color: var(--gray-500); font-size: var(--text-xs);">
+          This action will permanently remove the task.
+        </p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="cancelTaskDeleteBtn">Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirmTaskDeleteBtn">
+          <span>Delete Task</span>
+        </button>
+      </div>
     </div>
   </div>
 

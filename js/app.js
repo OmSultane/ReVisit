@@ -29,7 +29,12 @@ document.addEventListener('DOMContentLoaded', () => {
     librarySort: 'recent',
     activeDropdownId: null,
     // New Category Modal state
-    selectedCategoryIcon: 'code'
+    selectedCategoryIcon: 'code',
+    // Tasks state
+    taskFilter: 'all',
+    taskSearch: '',
+    taskSort: 'recent',
+    deletingTaskId: null
   };
 
   // Add Content Form Specific State
@@ -57,6 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
     favoritesView: document.getElementById('favoritesView'),
     favoritesGrid: document.getElementById('favoritesGrid'),
     favoritesCountBadge: document.getElementById('favoritesCountBadge'),
+    tasksView: document.getElementById('tasksView'),
 
     // Topbar & Navigation
     greetingText: document.getElementById('greetingText'),
@@ -66,9 +72,11 @@ document.addEventListener('DOMContentLoaded', () => {
     navMyContent: document.getElementById('navMyContent'),
     navFavorites: document.getElementById('navFavorites'),
     navCategories: document.getElementById('navCategories'),
+    navTasks: document.getElementById('navTasks'),
     navCountBadge: document.querySelector('#navMyContent .nav-count-badge'),
     navFavoritesBadge: document.getElementById('navFavoritesBadge'),
     navCategoriesBadge: document.getElementById('navCategoriesBadge'),
+    navTasksBadge: document.getElementById('navTasksBadge'),
     mobileMenuBtn: document.getElementById('mobileMenuBtn'),
     sidebarCloseBtn: document.getElementById('sidebarCloseBtn'),
     sidebar: document.getElementById('sidebar'),
@@ -81,6 +89,43 @@ document.addEventListener('DOMContentLoaded', () => {
     contentCountBadge: document.getElementById('contentCountBadge'),
     dashboardFilterPills: document.querySelectorAll('#recentContentSection .filter-pill'),
     addContentBtn: document.getElementById('addContentBtn'),
+    dashboardTasksSection: document.getElementById('dashboardTasksSection'),
+    dashboardTasksBadge: document.getElementById('dashboardTasksBadge'),
+    dashboardTasksContainer: document.getElementById('dashboardTasksContainer'),
+    dashboardAddTaskBtn: document.getElementById('dashboardAddTaskBtn'),
+
+    // Tasks Page & Modals
+    taskStatTotal: document.getElementById('taskStatTotal'),
+    taskStatPending: document.getElementById('taskStatPending'),
+    taskStatCompleted: document.getElementById('taskStatCompleted'),
+    tasksListContainer: document.getElementById('tasksListContainer'),
+    tasksEmptyState: document.getElementById('tasksEmptyState'),
+    tasksEmptyTitle: document.getElementById('tasksEmptyTitle'),
+    tasksEmptyDesc: document.getElementById('tasksEmptyDesc'),
+    tasksEmptyAddBtn: document.getElementById('tasksEmptyAddBtn'),
+    openAddTaskModalBtn: document.getElementById('openAddTaskModalBtn'),
+    taskFilterPills: document.querySelectorAll('#taskFilterPillsContainer .filter-pill'),
+    taskSearchInput: document.getElementById('taskSearchInput'),
+    taskSortSelect: document.getElementById('taskSortSelect'),
+    taskModal: document.getElementById('taskModal'),
+    taskModalTitle: document.getElementById('taskModalTitle'),
+    taskForm: document.getElementById('taskForm'),
+    taskEditId: document.getElementById('taskEditId'),
+    taskTitleInput: document.getElementById('taskTitleInput'),
+    taskTitleError: document.getElementById('taskTitleError'),
+    taskDescInput: document.getElementById('taskDescInput'),
+    taskDueDateInput: document.getElementById('taskDueDateInput'),
+    taskPriorityInput: document.getElementById('taskPriorityInput'),
+    taskStatusGroup: document.getElementById('taskStatusGroup'),
+    taskStatusInput: document.getElementById('taskStatusInput'),
+    closeTaskModalBtn: document.getElementById('closeTaskModalBtn'),
+    cancelTaskBtn: document.getElementById('cancelTaskBtn'),
+    saveTaskBtn: document.getElementById('saveTaskBtn'),
+    taskDeleteModal: document.getElementById('taskDeleteModal'),
+    deleteTaskTitleDisplay: document.getElementById('deleteTaskTitleDisplay'),
+    closeTaskDeleteModalBtn: document.getElementById('closeTaskDeleteModalBtn'),
+    cancelTaskDeleteBtn: document.getElementById('cancelTaskDeleteBtn'),
+    confirmTaskDeleteBtn: document.getElementById('confirmTaskDeleteBtn'),
 
     // My Content View Elements
     libraryAddContentBtn: document.getElementById('libraryAddContentBtn'),
@@ -389,6 +434,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (elements.categoriesView) elements.categoriesView.classList.add('hidden');
     if (elements.favoritesView) elements.favoritesView.classList.add('hidden');
     if (elements.settingsView) elements.settingsView.classList.add('hidden');
+    if (elements.tasksView) elements.tasksView.classList.add('hidden');
     if (elements.loginView) elements.loginView.classList.add('hidden');
     if (elements.signupView) elements.signupView.classList.add('hidden');
 
@@ -437,6 +483,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if (elements.navFavorites) elements.navFavorites.classList.add('active');
       renderFavoritesPage();
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (viewName === 'tasks') {
+      if (elements.tasksView) elements.tasksView.classList.remove('hidden');
+      if (elements.navTasks) elements.navTasks.classList.add('active');
+      renderTasksPage();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (viewName === 'settings') {
       if (elements.settingsView) elements.settingsView.classList.remove('hidden');
       if (elements.navSettings) elements.navSettings.classList.add('active');
@@ -450,25 +501,26 @@ document.addEventListener('DOMContentLoaded', () => {
       renderStats();
       renderCategories();
       renderRecentContent();
+      renderDashboardUpcomingTasks();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     updateSidebarBadges();
   };
 
   const handleRoute = () => {
-    const rawHash = window.location.hash;
-    const lowerHash = rawHash.toLowerCase();
+    const rawHash = window.location.hash || '';
+    const cleanHash = rawHash.toLowerCase().split('?')[0].replace(/\/+$/, '');
 
-    if (lowerHash === '#login') {
+    if (cleanHash === '#login' || cleanHash === '#/login') {
       switchView('login');
-    } else if (lowerHash === '#signup') {
+    } else if (cleanHash === '#signup' || cleanHash === '#/signup') {
       switchView('signup');
-    } else if (lowerHash.startsWith('#content-details')) {
+    } else if (cleanHash.startsWith('#content-details') || cleanHash.startsWith('#/content-details')) {
       const queryPart = rawHash.split('?')[1] || '';
       const params = new URLSearchParams(queryPart);
       const itemId = params.get('id');
       switchView('content-details', itemId);
-    } else if (lowerHash.startsWith('#my-content')) {
+    } else if (cleanHash.startsWith('#my-content') || cleanHash.startsWith('#/my-content')) {
       const queryPart = rawHash.split('?')[1] || '';
       const params = new URLSearchParams(queryPart);
       const catParam = params.get('category');
@@ -476,7 +528,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.libraryCategory = catParam;
       }
       switchView('my-content');
-    } else if (lowerHash.startsWith('#add-content')) {
+    } else if (cleanHash.startsWith('#add-content') || cleanHash.startsWith('#/add-content')) {
       const queryPart = rawHash.split('?')[1] || '';
       const params = new URLSearchParams(queryPart);
       const catParam = params.get('category');
@@ -484,11 +536,25 @@ document.addEventListener('DOMContentLoaded', () => {
         elements.addPageCategory.value = catParam;
       }
       switchView('add-content');
-    } else if (lowerHash === '#favorites') {
+    } else if (cleanHash === '#favorites' || cleanHash === '#/favorites') {
       switchView('favorites');
-    } else if (lowerHash === '#categories') {
+    } else if (cleanHash === '#categories' || cleanHash === '#/categories') {
       switchView('categories');
-    } else if (lowerHash === '#settings') {
+    } else if (
+      cleanHash === '#tasks' || 
+      cleanHash === '#/tasks' || 
+      cleanHash === '#todo' || 
+      cleanHash === '#/todo' || 
+      cleanHash.startsWith('#tasks') || 
+      cleanHash.startsWith('#todo')
+    ) {
+      switchView('tasks');
+      const queryPart = rawHash.split('?')[1] || '';
+      const params = new URLSearchParams(queryPart);
+      if (params.get('action') === 'new' || params.get('new') === '1') {
+        setTimeout(() => openTaskModal(), 100);
+      }
+    } else if (cleanHash === '#settings' || cleanHash === '#/settings') {
       switchView('settings');
     } else {
       switchView('dashboard');
@@ -508,6 +574,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (elements.navCategoriesBadge) {
       elements.navCategoriesBadge.textContent = stats.categoriesCount;
+    }
+    if (elements.navTasksBadge) {
+      elements.navTasksBadge.textContent = stats.tasksPending || 0;
     }
   };
 
@@ -558,6 +627,14 @@ document.addEventListener('DOMContentLoaded', () => {
         typeClass: 'note',
         trend: 'Markdown, Quick',
         icon: ICONS.note
+      },
+      {
+        key: 'tasks',
+        label: 'Pending Tasks',
+        value: stats.tasksPending || 0,
+        typeClass: 'note',
+        trend: `${stats.tasksCompleted || 0} completed`,
+        icon: `<svg class="stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`
       }
     ];
 
@@ -2421,6 +2498,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (elements.contentDetailsModal && elements.contentDetailsModal.classList.contains('active')) {
         closeDetailsModal();
       }
+      if (elements.taskModal && elements.taskModal.classList.contains('active')) {
+        closeTaskModal();
+      }
+      if (elements.taskDeleteModal && elements.taskDeleteModal.classList.contains('active')) {
+        closeTaskDeleteModal();
+      }
     }
   });
 
@@ -2434,18 +2517,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
       closeSidebar();
 
-      if (navTarget === 'dashboard') {
-        window.location.hash = 'dashboard';
-        switchView('dashboard');
-      } else if (navTarget === 'my-content') {
-        window.location.hash = 'my-content';
-        switchView('my-content');
-      } else if (navTarget === 'favorites') {
-        window.location.hash = 'favorites';
-        switchView('favorites');
-      } else if (navTarget === 'categories') {
-        window.location.hash = 'categories';
-        switchView('categories');
+      if (['dashboard', 'my-content', 'favorites', 'categories', 'tasks', 'settings'].includes(navTarget)) {
+        e.preventDefault();
+        window.location.hash = '#' + navTarget;
+        switchView(navTarget);
       } else {
         showToast(`${link.querySelector('span').textContent} section`);
       }
@@ -3183,6 +3258,458 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // ==========================================================================
+  // Task Management Module (To-Do List)
+  // ==========================================================================
+
+  // 1. Render Dashboard Upcoming Tasks
+  const renderDashboardUpcomingTasks = () => {
+    if (!elements.dashboardTasksContainer) return;
+    const upcomingTasks = window.dataStore.getUpcomingTasks(4);
+
+    if (elements.dashboardTasksBadge) {
+      elements.dashboardTasksBadge.textContent = upcomingTasks.length;
+    }
+
+    if (upcomingTasks.length === 0) {
+      elements.dashboardTasksContainer.innerHTML = `
+        <div class="empty-state" style="padding: 1.75rem 1rem; text-align: center;">
+          <div class="empty-icon-wrap" style="width: 44px; height: 44px; margin: 0 auto 0.75rem auto; background: var(--bg-surface-secondary); color: var(--accent-primary); border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+          </div>
+          <h4 class="empty-title" style="font-size: 0.95rem; margin-bottom: 0.25rem;">All caught up!</h4>
+          <p class="empty-desc" style="font-size: 0.85rem; margin-bottom: 0.75rem;">No pending tasks right now.</p>
+          <button type="button" class="btn btn-secondary btn-sm" id="dashboardEmptyAddTaskBtn">+ Add a Task</button>
+        </div>
+      `;
+
+      const emptyBtn = document.getElementById('dashboardEmptyAddTaskBtn');
+      if (emptyBtn) {
+        emptyBtn.addEventListener('click', () => openTaskModal());
+      }
+      return;
+    }
+
+    elements.dashboardTasksContainer.innerHTML = upcomingTasks.map(task => {
+      const priority = task.priority || 'medium';
+      const priorityClass = `priority-${priority}`;
+      const priorityLabel = priority.toUpperCase();
+
+      let dueHtml = '';
+      if (task.due_date) {
+        const dueClass = task.is_overdue ? 'is-overdue' : (task.is_due_today ? 'is-today' : '');
+        const dueText = task.is_overdue 
+          ? `Overdue (${task.due_date})` 
+          : (task.is_due_today ? 'Due today' : `Due ${task.due_date}`);
+        dueHtml = `
+          <span class="task-due-badge ${dueClass}">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            ${dueText}
+          </span>
+        `;
+      }
+
+      return `
+        <div class="dashboard-task-item" data-task-id="${task.id}">
+          <button type="button" class="task-checkbox-btn dashboard-task-toggle" data-id="${task.id}" title="Mark as completed">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </button>
+          <div class="dashboard-task-content" style="flex: 1; min-width: 0;">
+            <div class="dashboard-task-title" style="font-weight: 500; font-size: 0.95rem; color: var(--text-primary); text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${escapeHtml(task.title)}</div>
+            <div class="dashboard-task-meta" style="display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem;">
+              <span class="task-priority-badge ${priorityClass}">${priorityLabel}</span>
+              ${dueHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    // Attach click events to toggle task complete directly from dashboard
+    elements.dashboardTasksContainer.querySelectorAll('.dashboard-task-toggle').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const taskId = btn.getAttribute('data-id');
+        await window.dataStore.toggleTaskComplete(taskId);
+        showToast('Task completed! Great job! 🎉');
+      });
+    });
+  };
+
+  // 2. Render Dedicated Tasks Page (#tasks)
+  const renderTasksPage = () => {
+    if (!elements.tasksView || !elements.tasksListContainer) return;
+
+    // Update Top Metric Counters
+    const stats = window.dataStore.getTaskStats();
+    if (elements.taskStatTotal) elements.taskStatTotal.textContent = stats.total;
+    if (elements.taskStatPending) elements.taskStatPending.textContent = stats.pending;
+    if (elements.taskStatCompleted) elements.taskStatCompleted.textContent = stats.completed;
+
+    // Update Filter Pills active state
+    if (elements.taskFilterPills) {
+      elements.taskFilterPills.forEach(pill => {
+        const filter = pill.getAttribute('data-task-filter') || pill.getAttribute('data-filter') || 'all';
+        pill.classList.toggle('active', filter === state.taskFilter);
+      });
+    }
+
+    // Filter Tasks
+    const tasks = window.dataStore.filterTasks({
+      search: state.taskSearch,
+      status: state.taskFilter,
+      sort: state.taskSort
+    });
+
+    if (tasks.length === 0) {
+      const isFiltered = Boolean(state.taskSearch || state.taskFilter !== 'all');
+      const emptyTitle = isFiltered ? 'No matching tasks found' : 'No tasks yet';
+      const emptyDesc = isFiltered ? 'Try tweaking your search keywords or clearing the active filter.' : 'Keep your daily goals, action items, and project to-dos organized.';
+      const emptyBtnText = isFiltered ? 'Reset Filters' : '+ Create First Task';
+
+      if (elements.tasksEmptyState) {
+        elements.tasksEmptyState.classList.remove('hidden');
+        elements.tasksEmptyState.style.display = 'flex';
+        if (elements.tasksEmptyTitle) elements.tasksEmptyTitle.textContent = emptyTitle;
+        if (elements.tasksEmptyDesc) elements.tasksEmptyDesc.textContent = emptyDesc;
+        if (elements.tasksEmptyAddBtn) elements.tasksEmptyAddBtn.textContent = emptyBtnText;
+      }
+
+      elements.tasksListContainer.innerHTML = `
+        <div class="empty-state" style="padding: 3rem 1.5rem; text-align: center;">
+          <div class="empty-icon-wrap" style="width: 52px; height: 52px; margin: 0 auto 1rem auto; background: var(--bg-surface-secondary, #F3F4F6); color: var(--accent-primary, #4F46E5); border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m9 11 3 3L22 4"/>
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1 2-2h11"/>
+            </svg>
+          </div>
+          <h3 class="empty-title" style="font-size: 1.15rem; font-weight: 700; margin-bottom: 0.35rem; color: var(--text-primary);">${emptyTitle}</h3>
+          <p class="empty-desc" style="font-size: 0.9rem; color: var(--text-secondary); max-width: 420px; margin: 0 auto 1.25rem auto;">${emptyDesc}</p>
+          <button type="button" class="btn btn-primary" id="tasksInlineEmptyAddBtn" style="margin: 0 auto;">
+            ${emptyBtnText}
+          </button>
+        </div>
+      `;
+
+      const inlineBtn = document.getElementById('tasksInlineEmptyAddBtn');
+      if (inlineBtn) {
+        inlineBtn.addEventListener('click', () => {
+          if (isFiltered) {
+            state.taskSearch = '';
+            state.taskFilter = 'all';
+            if (elements.taskSearchInput) elements.taskSearchInput.value = '';
+            renderTasksPage();
+          } else {
+            openTaskModal();
+          }
+        });
+      }
+      return;
+    }
+
+    if (elements.tasksEmptyState) {
+      elements.tasksEmptyState.classList.add('hidden');
+      elements.tasksEmptyState.style.display = 'none';
+    }
+
+    elements.tasksListContainer.innerHTML = tasks.map(task => {
+      const isCompleted = !!task.is_completed;
+      const priority = task.priority || 'medium';
+      const priorityLabel = priority.charAt(0).toUpperCase() + priority.slice(1);
+      
+      let dueHtml = '';
+      if (task.due_date) {
+        const dueClass = (!isCompleted && task.is_overdue) ? 'is-overdue' : ((!isCompleted && task.is_due_today) ? 'is-today' : '');
+        const dueText = (!isCompleted && task.is_overdue) 
+          ? `Overdue (${task.due_date})` 
+          : ((!isCompleted && task.is_due_today) ? 'Due today' : `Due: ${task.due_date}`);
+        dueHtml = `
+          <span class="task-due-badge ${dueClass}">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            <span>${dueText}</span>
+          </span>
+        `;
+      }
+
+      return `
+        <article class="task-card ${isCompleted ? 'completed' : ''}" data-task-id="${task.id}">
+          <div class="task-card-left">
+            <button type="button" class="task-checkbox-btn ${isCompleted ? 'completed' : ''}" data-action="toggle-task" data-id="${task.id}" title="${isCompleted ? 'Mark as pending' : 'Mark as completed'}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </button>
+            <div class="task-card-details">
+              <div class="task-card-header">
+                <h3 class="task-title ${isCompleted ? 'completed' : ''}">${escapeHtml(task.title)}</h3>
+              </div>
+              ${task.description ? `<p class="task-desc">${escapeHtml(task.description)}</p>` : ''}
+              <div class="task-meta-row">
+                <span class="task-priority-badge priority-${priority}">
+                  <span class="priority-dot"></span>
+                  <span>${priorityLabel} Priority</span>
+                </span>
+                ${dueHtml}
+                ${isCompleted ? `<span class="task-status-badge completed">Completed</span>` : ''}
+              </div>
+            </div>
+          </div>
+          <div class="task-card-actions">
+            <button type="button" class="task-action-btn edit-task-btn" data-action="edit-task" data-id="${task.id}" title="Edit Task">
+              ${ICONS.editIcon}
+            </button>
+            <button type="button" class="task-action-btn delete-task-btn" data-action="delete-task" data-id="${task.id}" title="Delete Task">
+              ${ICONS.trashIcon}
+            </button>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    // Attach Action Listeners
+    elements.tasksListContainer.querySelectorAll('[data-action="toggle-task"]').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const taskId = btn.getAttribute('data-id');
+        const updated = await window.dataStore.toggleTaskComplete(taskId);
+        showToast(updated && updated.is_completed ? 'Task completed! 🎉' : 'Task marked as pending.');
+      });
+    });
+
+    elements.tasksListContainer.querySelectorAll('[data-action="edit-task"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const taskId = btn.getAttribute('data-id');
+        const task = window.dataStore.getTask(taskId);
+        if (task) openTaskModal(task);
+      });
+    });
+
+    elements.tasksListContainer.querySelectorAll('[data-action="delete-task"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const taskId = btn.getAttribute('data-id');
+        const task = window.dataStore.getTask(taskId);
+        if (task) openTaskDeleteModal(task);
+      });
+    });
+  };
+
+  // 3. Task Modal Open/Close Handlers
+  const openTaskModal = (task = null) => {
+    if (task) {
+      if (elements.taskModalTitle) elements.taskModalTitle.textContent = 'Edit Task';
+      if (elements.taskEditId) elements.taskEditId.value = task.id;
+      if (elements.taskTitleInput) elements.taskTitleInput.value = task.title || '';
+      if (elements.taskDescInput) elements.taskDescInput.value = task.description || '';
+      if (elements.taskDueDateInput) elements.taskDueDateInput.value = task.due_date || '';
+      if (elements.taskPriorityInput) elements.taskPriorityInput.value = task.priority || 'medium';
+      if (elements.taskStatusGroup) elements.taskStatusGroup.style.display = 'block';
+      if (elements.taskStatusInput) elements.taskStatusInput.value = task.is_completed ? 'completed' : 'pending';
+    } else {
+      if (elements.taskModalTitle) elements.taskModalTitle.textContent = 'Add New Task';
+      if (elements.taskForm) elements.taskForm.reset();
+      if (elements.taskEditId) elements.taskEditId.value = '';
+      if (elements.taskPriorityInput) elements.taskPriorityInput.value = 'medium';
+      if (elements.taskStatusGroup) elements.taskStatusGroup.style.display = 'none';
+    }
+
+    if (elements.taskTitleError) elements.taskTitleError.style.display = 'none';
+    if (elements.taskModal) {
+      elements.taskModal.classList.add('active');
+      document.body.style.overflow = 'hidden';
+      setTimeout(() => {
+        if (elements.taskTitleInput) elements.taskTitleInput.focus();
+      }, 50);
+    }
+  };
+
+  const closeTaskModal = () => {
+    if (elements.taskModal) {
+      elements.taskModal.classList.remove('active');
+      document.body.style.overflow = '';
+    }
+    if (elements.taskForm) elements.taskForm.reset();
+    if (elements.taskEditId) elements.taskEditId.value = '';
+    if (elements.taskTitleError) elements.taskTitleError.style.display = 'none';
+  };
+
+  // 4. Task Delete Modal Handlers
+  const openTaskDeleteModal = (task) => {
+    state.deletingTaskId = task.id;
+    if (elements.deleteTaskTitleDisplay) elements.deleteTaskTitleDisplay.textContent = task.title;
+    if (elements.taskDeleteModal) {
+      elements.taskDeleteModal.classList.add('active');
+      document.body.style.overflow = 'hidden';
+    }
+  };
+
+  const closeTaskDeleteModal = () => {
+    state.deletingTaskId = null;
+    if (elements.taskDeleteModal) {
+      elements.taskDeleteModal.classList.remove('active');
+      document.body.style.overflow = '';
+    }
+  };
+
+  // 5. Initialize Task Event Handlers
+  const initTaskHandlers = () => {
+    // Modal Open Buttons
+    if (elements.openAddTaskModalBtn) {
+      elements.openAddTaskModalBtn.addEventListener('click', () => openTaskModal());
+    }
+    if (elements.dashboardAddTaskBtn) {
+      elements.dashboardAddTaskBtn.addEventListener('click', () => openTaskModal());
+    }
+    if (elements.tasksEmptyAddBtn) {
+      elements.tasksEmptyAddBtn.addEventListener('click', () => {
+        if (state.taskSearch || state.taskFilter !== 'all') {
+          state.taskSearch = '';
+          state.taskFilter = 'all';
+          if (elements.taskSearchInput) elements.taskSearchInput.value = '';
+          renderTasksPage();
+        } else {
+          openTaskModal();
+        }
+      });
+    }
+
+    // Modal Close Buttons
+    if (elements.closeTaskModalBtn) elements.closeTaskModalBtn.addEventListener('click', closeTaskModal);
+    if (elements.cancelTaskBtn) elements.cancelTaskBtn.addEventListener('click', closeTaskModal);
+    if (elements.taskModal) {
+      elements.taskModal.addEventListener('click', (e) => {
+        if (e.target === elements.taskModal) closeTaskModal();
+      });
+    }
+
+    // Delete Modal Close & Confirm Buttons
+    if (elements.closeTaskDeleteModalBtn) elements.closeTaskDeleteModalBtn.addEventListener('click', closeTaskDeleteModal);
+    if (elements.cancelTaskDeleteBtn) elements.cancelTaskDeleteBtn.addEventListener('click', closeTaskDeleteModal);
+    if (elements.taskDeleteModal) {
+      elements.taskDeleteModal.addEventListener('click', (e) => {
+        if (e.target === elements.taskDeleteModal) closeTaskDeleteModal();
+      });
+    }
+
+    if (elements.confirmTaskDeleteBtn) {
+      elements.confirmTaskDeleteBtn.addEventListener('click', async () => {
+        if (!state.deletingTaskId) return;
+        const confirmBtn = elements.confirmTaskDeleteBtn;
+        const origText = confirmBtn.textContent;
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'Deleting...';
+
+        try {
+          await window.dataStore.deleteTask(state.deletingTaskId);
+          showToast('Task deleted successfully.');
+          closeTaskDeleteModal();
+        } catch (err) {
+          showToast('Failed to delete task: ' + (err.message || 'Unknown error'));
+        } finally {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = origText;
+        }
+      });
+    }
+
+    // Task Form Submit (Add / Edit)
+    if (elements.taskForm) {
+      elements.taskForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const title = elements.taskTitleInput ? elements.taskTitleInput.value.trim() : '';
+        if (!title) {
+          if (elements.taskTitleError) {
+            elements.taskTitleError.textContent = 'Please enter a task title.';
+            elements.taskTitleError.style.display = 'block';
+          }
+          if (elements.taskTitleInput) elements.taskTitleInput.focus();
+          return;
+        }
+        if (elements.taskTitleError) elements.taskTitleError.style.display = 'none';
+
+        const editId = elements.taskEditId ? elements.taskEditId.value.trim() : '';
+        const payload = {
+          title,
+          description: elements.taskDescInput ? elements.taskDescInput.value.trim() : '',
+          due_date: elements.taskDueDateInput && elements.taskDueDateInput.value ? elements.taskDueDateInput.value : null,
+          priority: elements.taskPriorityInput ? elements.taskPriorityInput.value : 'medium'
+        };
+
+        if (editId && elements.taskStatusInput) {
+          payload.is_completed = elements.taskStatusInput.value === 'completed';
+        }
+
+        const submitBtn = elements.saveTaskBtn;
+        const originalText = submitBtn ? submitBtn.innerHTML : 'Save Task';
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.innerHTML = '<span>Saving...</span>';
+        }
+
+        try {
+          if (editId) {
+            await window.dataStore.updateTask(editId, payload);
+            showToast('Task updated successfully! ✏️');
+          } else {
+            await window.dataStore.addTask(payload);
+            showToast('Task created successfully! 📋');
+          }
+          closeTaskModal();
+        } catch (err) {
+          if (elements.taskTitleError) {
+            elements.taskTitleError.textContent = err.message || 'Failed to save task.';
+            elements.taskTitleError.style.display = 'block';
+          }
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalText;
+          }
+        }
+      });
+    }
+
+    // Filter Pills
+    if (elements.taskFilterPills) {
+      elements.taskFilterPills.forEach(pill => {
+        pill.addEventListener('click', () => {
+          elements.taskFilterPills.forEach(p => p.classList.remove('active'));
+          pill.classList.add('active');
+          state.taskFilter = pill.getAttribute('data-task-filter') || pill.getAttribute('data-filter') || 'all';
+          renderTasksPage();
+        });
+      });
+    }
+
+    // Search Input
+    if (elements.taskSearchInput) {
+      elements.taskSearchInput.addEventListener('input', (e) => {
+        state.taskSearch = e.target.value;
+        renderTasksPage();
+      });
+    }
+
+    // Sort Dropdown
+    if (elements.taskSortSelect) {
+      elements.taskSortSelect.addEventListener('change', (e) => {
+        state.taskSort = e.target.value;
+        renderTasksPage();
+      });
+    }
+  };
+
+  // ==========================================================================
   // Data Store Subscription (Auto Re-render on State Mutation)
   // ==========================================================================
   window.dataStore.subscribe(() => {
@@ -3192,7 +3719,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderStats();
     renderCategories();
     populateCategoryDropdowns();
-    if (!window.dataStore.currentUser && !['#login', '#signup'].includes(window.location.hash.toLowerCase())) {
+    if (window.dataStore.isLoaded && !window.dataStore.currentUser && !['#login', '#signup'].includes(window.location.hash.toLowerCase())) {
       window.location.hash = '#login';
       switchView('login');
       return;
@@ -3206,10 +3733,13 @@ document.addEventListener('DOMContentLoaded', () => {
       renderMyContent();
     } else if (state.currentView === 'dashboard') {
       renderRecentContent();
+      renderDashboardUpcomingTasks();
     } else if (state.currentView === 'categories') {
       renderCategoriesPage();
     } else if (state.currentView === 'favorites') {
       renderFavoritesPage();
+    } else if (state.currentView === 'tasks') {
+      renderTasksPage();
     } else if (state.currentView === 'settings') {
       renderSettingsPage();
     }
@@ -3236,6 +3766,7 @@ document.addEventListener('DOMContentLoaded', () => {
   updateSidebarBadges();
   initSettingsPage();
   initAuthForms();
+  initTaskHandlers();
 
   if (window.dataStore && window.dataStore.ready) {
     window.dataStore.ready.then(() => {

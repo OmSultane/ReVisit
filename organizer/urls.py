@@ -6,6 +6,7 @@ from .views import (
     TagViewSet,
     ContentViewSet,
     UserProfileViewSet,
+    TaskViewSet,
     dashboard,
     register,
     user_login,
@@ -23,6 +24,7 @@ router.register('categories', CategoryViewSet)
 router.register('tags', TagViewSet)
 router.register('content', ContentViewSet)
 router.register('profile', UserProfileViewSet)
+router.register('tasks', TaskViewSet)
 
 urlpatterns = [
     path('profile/', user_profile_view, name='user-profile'),

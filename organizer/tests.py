@@ -3,7 +3,8 @@ from django.test.client import MULTIPART_CONTENT
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.authtoken.models import Token
-from organizer.models import Content, Category, Tag, UserProfile
+from organizer.models import Content, Category, Tag, UserProfile, Task
+from datetime import date, timedelta
 import urllib.request
 import json
 import io
@@ -591,5 +592,275 @@ class FileUploadAndManagementTests(TestCase):
         self.assertEqual(res_del.status_code, 204)
         # Deleted item's file was removed from storage
         self.assertFalse(os.path.exists(new_file_path))
+
+
+class TaskManagementAndIsolationTests(TestCase):
+    def setUp(self):
+        self.user_a = User.objects.create_user(username='alice_task', email='alice@task.com', password='Password123!')
+        self.token_a = Token.objects.create(user=self.user_a)
+        self.headers_a = {'HTTP_AUTHORIZATION': f'Token {self.token_a.key}', 'HTTP_HOST': '127.0.0.1'}
+
+        self.user_b = User.objects.create_user(username='bob_task', email='bob@task.com', password='Password456!')
+        self.token_b = Token.objects.create(user=self.user_b)
+        self.headers_b = {'HTTP_AUTHORIZATION': f'Token {self.token_b.key}', 'HTTP_HOST': '127.0.0.1'}
+
+    def test_create_task_with_required_fields_only(self):
+        """Task creation with only required title defaults priority=medium, is_completed=False."""
+        payload = {'title': 'Research Django Models'}
+        response = self.client.post(
+            '/api/tasks/',
+            data=json.dumps(payload),
+            content_type='application/json',
+            **self.headers_a
+        )
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertEqual(data['title'], 'Research Django Models')
+        self.assertEqual(data['priority'], 'medium')
+        self.assertEqual(data['priority_label'], 'Medium Priority')
+        self.assertFalse(data['is_completed'])
+        self.assertIsNone(data['due_date'])
+        self.assertEqual(data['description'], '')
+
+        task = Task.objects.get(id=data['id'])
+        self.assertEqual(task.user, self.user_a)
+        self.assertEqual(task.title, 'Research Django Models')
+        self.assertFalse(task.is_completed)
+
+    def test_create_task_with_all_fields(self):
+        """Create task with description, priority, and due date."""
+        due = date.today() + timedelta(days=3)
+        payload = {
+            'title': 'Prepare presentation deck',
+            'description': 'Finalize slide outline and speaker notes for Monday meeting',
+            'due_date': str(due),
+            'priority': 'high',
+            'is_completed': False
+        }
+        response = self.client.post(
+            '/api/tasks/',
+            data=json.dumps(payload),
+            content_type='application/json',
+            **self.headers_a
+        )
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertEqual(data['title'], payload['title'])
+        self.assertEqual(data['description'], payload['description'])
+        self.assertEqual(data['due_date'], str(due))
+        self.assertEqual(data['priority'], 'high')
+        self.assertEqual(data['priority_label'], 'High Priority')
+        self.assertFalse(data['is_completed'])
+        self.assertFalse(data['is_overdue'])
+
+    def test_create_task_validation(self):
+        """Title is required and priority must be valid choice."""
+        # 1. Empty title should fail
+        res_empty_title = self.client.post(
+            '/api/tasks/',
+            data=json.dumps({'title': '   '}),
+            content_type='application/json',
+            **self.headers_a
+        )
+        self.assertEqual(res_empty_title.status_code, 400)
+        self.assertIn('title', res_empty_title.json())
+
+        # 2. Invalid priority choice should fail
+        res_bad_priority = self.client.post(
+            '/api/tasks/',
+            data=json.dumps({'title': 'Valid Title', 'priority': 'urgent'}),
+            content_type='application/json',
+            **self.headers_a
+        )
+        self.assertEqual(res_bad_priority.status_code, 400)
+        self.assertIn('priority', res_bad_priority.json())
+
+    def test_update_task(self):
+        """Update task title, description, priority, and due date."""
+        task = Task.objects.create(
+            user=self.user_a,
+            title='Initial Title',
+            description='Initial Description',
+            priority='low'
+        )
+
+        new_due = date.today() + timedelta(days=7)
+        updates = {
+            'title': 'Updated Title',
+            'description': 'Updated Description',
+            'priority': 'high',
+            'due_date': str(new_due)
+        }
+        response = self.client.patch(
+            f'/api/tasks/{task.id}/',
+            data=json.dumps(updates),
+            content_type='application/json',
+            **self.headers_a
+        )
+        self.assertEqual(response.status_code, 200)
+
+        task.refresh_from_db()
+        self.assertEqual(task.title, 'Updated Title')
+        self.assertEqual(task.description, 'Updated Description')
+        self.assertEqual(task.priority, 'high')
+        self.assertEqual(task.due_date, new_due)
+
+    def test_toggle_task_completion(self):
+        """Toggle completion status via dedicated endpoint and direct PATCH."""
+        task = Task.objects.create(user=self.user_a, title='Complete me', is_completed=False)
+
+        # 1. Toggle to True
+        res_toggle1 = self.client.post(
+            f'/api/tasks/{task.id}/toggle-complete/',
+            **self.headers_a
+        )
+        self.assertEqual(res_toggle1.status_code, 200)
+        self.assertTrue(res_toggle1.json()['is_completed'])
+        task.refresh_from_db()
+        self.assertTrue(task.is_completed)
+
+        # 2. Toggle back to False
+        res_toggle2 = self.client.post(
+            f'/api/tasks/{task.id}/toggle-complete/',
+            **self.headers_a
+        )
+        self.assertEqual(res_toggle2.status_code, 200)
+        self.assertFalse(res_toggle2.json()['is_completed'])
+        task.refresh_from_db()
+        self.assertFalse(task.is_completed)
+
+        # 3. Direct PATCH is_completed
+        res_patch = self.client.patch(
+            f'/api/tasks/{task.id}/',
+            data=json.dumps({'is_completed': True}),
+            content_type='application/json',
+            **self.headers_a
+        )
+        self.assertEqual(res_patch.status_code, 200)
+        task.refresh_from_db()
+        self.assertTrue(task.is_completed)
+
+    def test_delete_task(self):
+        """Task deletion removes record from database."""
+        task = Task.objects.create(user=self.user_a, title='Delete me')
+        task_id = task.id
+
+        response = self.client.delete(f'/api/tasks/{task_id}/', **self.headers_a)
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Task.objects.filter(id=task_id).exists())
+
+    def test_filter_and_sort_tasks(self):
+        """Test task filtering by status, priority, search, and sorting."""
+        today = date.today()
+        # Task 1: pending, high, due today
+        t1 = Task.objects.create(user=self.user_a, title='Alpha Urgent Report', priority='high', is_completed=False, due_date=today)
+        # Task 2: pending, low, due tomorrow
+        t2 = Task.objects.create(user=self.user_a, title='Beta Documentation', priority='low', is_completed=False, due_date=today + timedelta(days=1))
+        # Task 3: completed, medium, no due date
+        t3 = Task.objects.create(user=self.user_a, title='Gamma Setup Script', priority='medium', is_completed=True, due_date=None)
+        # Task 4: pending, high, overdue yesterday
+        t4 = Task.objects.create(user=self.user_a, title='Delta Bug Fix', priority='high', is_completed=False, due_date=today - timedelta(days=1))
+
+        # Filter: Pending only
+        res_pending = self.client.get('/api/tasks/?status=pending', **self.headers_a)
+        self.assertEqual(res_pending.status_code, 200)
+        pending_ids = [t['id'] for t in res_pending.json()]
+        self.assertEqual(len(pending_ids), 3)
+        self.assertNotIn(t3.id, pending_ids)
+
+        # Filter: Completed only
+        res_completed = self.client.get('/api/tasks/?status=completed', **self.headers_a)
+        self.assertEqual(res_completed.status_code, 200)
+        completed_ids = [t['id'] for t in res_completed.json()]
+        self.assertEqual(completed_ids, [t3.id])
+
+        # Filter: High Priority only
+        res_high = self.client.get('/api/tasks/?priority=high', **self.headers_a)
+        self.assertEqual(res_high.status_code, 200)
+        high_ids = [t['id'] for t in res_high.json()]
+        self.assertEqual(len(high_ids), 2)
+        self.assertIn(t1.id, high_ids)
+        self.assertIn(t4.id, high_ids)
+
+        # Search keyword
+        res_search = self.client.get('/api/tasks/?search=Bug', **self.headers_a)
+        self.assertEqual(res_search.status_code, 200)
+        search_ids = [t['id'] for t in res_search.json()]
+        self.assertEqual(search_ids, [t4.id])
+
+        # Sort: priority (High > Medium > Low)
+        res_sort_prio = self.client.get('/api/tasks/?sort=priority', **self.headers_a)
+        self.assertEqual(res_sort_prio.status_code, 200)
+        prio_results = res_sort_prio.json()
+        priorities = [t['priority'] for t in prio_results]
+        self.assertEqual(priorities[0], 'high')
+        self.assertEqual(priorities[1], 'high')
+        self.assertEqual(priorities[2], 'medium')
+        self.assertEqual(priorities[3], 'low')
+
+    def test_strict_user_data_isolation(self):
+        """User B cannot view, edit, toggle, or delete User A's tasks."""
+        task_a = Task.objects.create(user=self.user_a, title="Alice's Private Task", priority='high')
+
+        # 1. User B lists tasks -> 0 results
+        res_list_b = self.client.get('/api/tasks/', **self.headers_b)
+        self.assertEqual(res_list_b.status_code, 200)
+        self.assertEqual(len(res_list_b.json()), 0)
+
+        # 2. User B tries GET User A's task -> 404
+        res_get_b = self.client.get(f'/api/tasks/{task_a.id}/', **self.headers_b)
+        self.assertEqual(res_get_b.status_code, 404)
+
+        # 3. User B tries PATCH User A's task -> 404
+        res_patch_b = self.client.patch(
+            f'/api/tasks/{task_a.id}/',
+            data=json.dumps({'title': 'Hacked Title'}),
+            content_type='application/json',
+            **self.headers_b
+        )
+        self.assertEqual(res_patch_b.status_code, 404)
+
+        # 4. User B tries toggle completion on User A's task -> 404
+        res_toggle_b = self.client.post(
+            f'/api/tasks/{task_a.id}/toggle-complete/',
+            **self.headers_b
+        )
+        self.assertEqual(res_toggle_b.status_code, 404)
+
+        # 5. User B tries DELETE User A's task -> 404
+        res_del_b = self.client.delete(f'/api/tasks/{task_a.id}/', **self.headers_b)
+        self.assertEqual(res_del_b.status_code, 404)
+
+        # Verify User A's task is completely untouched
+        task_a.refresh_from_db()
+        self.assertEqual(task_a.title, "Alice's Private Task")
+        self.assertFalse(task_a.is_completed)
+
+    def test_dashboard_endpoint_includes_task_metrics_and_upcoming(self):
+        """Verify dashboard API integrates task counts and upcoming items."""
+        today = date.today()
+        # 2 pending tasks, 1 completed task
+        Task.objects.create(user=self.user_a, title='Upcoming Today', priority='high', is_completed=False, due_date=today)
+        Task.objects.create(user=self.user_a, title='Upcoming Tomorrow', priority='medium', is_completed=False, due_date=today + timedelta(days=1))
+        Task.objects.create(user=self.user_a, title='Already Done', priority='low', is_completed=True, due_date=today - timedelta(days=2))
+
+        response = self.client.get('/api/dashboard/', **self.headers_a)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+
+        # Task metrics
+        self.assertIn('tasks_total', data)
+        self.assertIn('tasks_pending', data)
+        self.assertIn('tasks_completed', data)
+        self.assertEqual(data['tasks_total'], 3)
+        self.assertEqual(data['tasks_pending'], 2)
+        self.assertEqual(data['tasks_completed'], 1)
+
+        # Upcoming tasks list
+        self.assertIn('upcoming_tasks', data)
+        upcoming = data['upcoming_tasks']
+        self.assertEqual(len(upcoming), 2)
+        self.assertEqual(upcoming[0]['title'], 'Upcoming Today')
+        self.assertEqual(upcoming[1]['title'], 'Upcoming Tomorrow')
 
 

@@ -1,6 +1,6 @@
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
-from django.db.models import Q
+from django.db.models import Q, F, Case, When, Value, IntegerField
 from django.utils import timezone
 from django.http import FileResponse
 from django.middleware.csrf import get_token
@@ -11,13 +11,14 @@ from rest_framework.decorators import api_view, permission_classes, action
 from rest_framework.response import Response
 from rest_framework.authtoken.models import Token
 
-from .models import UserProfile, Category, Tag, Content
+from .models import UserProfile, Category, Tag, Content, Task
 from .serializers import (
     UserProfileSerializer,
     CategorySerializer,
     TagSerializer,
     ContentSerializer,
-    RegisterSerializer
+    RegisterSerializer,
+    TaskSerializer
 )
 
 
@@ -353,6 +354,106 @@ class UserProfileViewSet(viewsets.ModelViewSet):
         serializer.save(user=self.request.user)
 
 
+class TaskViewSet(viewsets.ModelViewSet):
+    queryset = Task.objects.all()
+    serializer_class = TaskSerializer
+    permission_classes = [IsAuthenticated]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ['title', 'description']
+
+    def get_queryset(self):
+        queryset = Task.objects.filter(user=self.request.user)
+
+        # Search parameter (?search= or ?q=)
+        search_query = self.request.query_params.get('search') or self.request.query_params.get('q')
+        if search_query:
+            q = search_query.strip()
+            queryset = queryset.filter(
+                Q(title__icontains=q) | Q(description__icontains=q)
+            )
+
+        # Status filter (?status=completed | pending | all or ?is_completed=true | false)
+        status_param = self.request.query_params.get('status')
+        if status_param:
+            status_lower = status_param.strip().lower()
+            if status_lower in ['completed', 'done']:
+                queryset = queryset.filter(is_completed=True)
+            elif status_lower in ['pending', 'active', 'todo']:
+                queryset = queryset.filter(is_completed=False)
+
+        is_completed_param = self.request.query_params.get('is_completed')
+        if is_completed_param is not None:
+            if str(is_completed_param).lower() in ['true', '1']:
+                queryset = queryset.filter(is_completed=True)
+            elif str(is_completed_param).lower() in ['false', '0']:
+                queryset = queryset.filter(is_completed=False)
+
+        # Priority filter (?priority=low | medium | high)
+        priority_param = self.request.query_params.get('priority')
+        if priority_param and priority_param.lower() != 'all':
+            queryset = queryset.filter(priority=priority_param.lower())
+
+        # Sorting (?sort= or ?ordering=)
+        sort_param = self.request.query_params.get('sort') or self.request.query_params.get('ordering')
+        if sort_param:
+            sort_lower = sort_param.lower().strip()
+            if sort_lower in ['due_date', 'duedate', 'due-date']:
+                queryset = queryset.order_by(F('due_date').asc(nulls_last=True), '-created_at')
+            elif sort_lower in ['-due_date', '-duedate']:
+                queryset = queryset.order_by(F('due_date').desc(nulls_last=True), '-created_at')
+            elif sort_lower in ['priority', 'priority-desc']:
+                priority_order = Case(
+                    When(priority='high', then=Value(1)),
+                    When(priority='medium', then=Value(2)),
+                    When(priority='low', then=Value(3)),
+                    default=Value(4),
+                    output_field=IntegerField()
+                )
+                queryset = queryset.order_by(priority_order, F('due_date').asc(nulls_last=True), '-created_at')
+            elif sort_lower in ['priority-asc']:
+                priority_order = Case(
+                    When(priority='low', then=Value(1)),
+                    When(priority='medium', then=Value(2)),
+                    When(priority='high', then=Value(3)),
+                    default=Value(4),
+                    output_field=IntegerField()
+                )
+                queryset = queryset.order_by(priority_order, '-created_at')
+            elif sort_lower in ['oldest', 'created_at']:
+                queryset = queryset.order_by('created_at')
+            elif sort_lower in ['title', 'a-z']:
+                queryset = queryset.order_by('title')
+            else:
+                queryset = queryset.order_by('-created_at')
+        else:
+            queryset = queryset.order_by('-created_at')
+
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+    @action(detail=True, methods=['post', 'patch'], url_path='toggle-complete')
+    def toggle_complete(self, request, pk=None):
+        task = self.get_object()
+        task.is_completed = not task.is_completed
+        task.save(update_fields=['is_completed', 'updated_at'])
+        serializer = self.get_serializer(task)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=['get'], url_path='stats')
+    def stats(self, request):
+        user_tasks = Task.objects.filter(user=request.user)
+        today = timezone.now().date()
+        return Response({
+            'total': user_tasks.count(),
+            'pending': user_tasks.filter(is_completed=False).count(),
+            'completed': user_tasks.filter(is_completed=True).count(),
+            'high_priority': user_tasks.filter(priority='high', is_completed=False).count(),
+            'overdue': user_tasks.filter(is_completed=False, due_date__lt=today).count(),
+        })
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def dashboard(request):
@@ -366,6 +467,23 @@ def dashboard(request):
     categories = Category.objects.filter(
         user=request.user
     )
+
+    user_tasks = Task.objects.filter(
+        user=request.user
+    )
+
+    tasks_stats = {
+        'total': user_tasks.count(),
+        'pending': user_tasks.filter(is_completed=False).count(),
+        'completed': user_tasks.filter(is_completed=True).count(),
+        'high_priority': user_tasks.filter(priority='high', is_completed=False).count(),
+        'overdue': user_tasks.filter(is_completed=False, due_date__lt=timezone.now().date()).count(),
+    }
+
+    upcoming_tasks = user_tasks.filter(is_completed=False).order_by(
+        F('due_date').asc(nulls_last=True),
+        '-created_at'
+    )[:5]
 
     stats = {
         'total': contents.count(),
@@ -392,6 +510,9 @@ def dashboard(request):
         ).count(),
         'categories': categories.count(),
         'categories_count': categories.count(),
+        'tasks_total': tasks_stats['total'],
+        'tasks_pending': tasks_stats['pending'],
+        'tasks_completed': tasks_stats['completed'],
     }
 
     recent_items = contents.order_by('-created_at')[:6]
@@ -399,6 +520,13 @@ def dashboard(request):
     data = {
         **stats,
         'stats': stats,
+        'tasks_stats': tasks_stats,
+        'tasks': tasks_stats,
+        'upcoming_tasks': TaskSerializer(
+            upcoming_tasks,
+            many=True,
+            context={'request': request}
+        ).data,
         'categories': CategorySerializer(
             categories,
             many=True

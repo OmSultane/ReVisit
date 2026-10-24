@@ -7,7 +7,8 @@ from .models import (
     UserProfile,
     Category,
     Tag,
-    Content
+    Content,
+    Task
 )
 
 
@@ -441,3 +442,108 @@ class ContentSerializer(serializers.ModelSerializer):
                     instance.tags.add(tag)
 
         return instance
+
+
+class TaskSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Task
+        fields = [
+            'id',
+            'title',
+            'description',
+            'due_date',
+            'priority',
+            'is_completed',
+            'created_at',
+            'updated_at'
+        ]
+        read_only_fields = ['id', 'user', 'created_at', 'updated_at']
+
+    def to_internal_value(self, data):
+        mutable_data = data.dict() if hasattr(data, 'dict') else dict(data)
+
+        # Normalize camelCase inputs
+        if 'isCompleted' in mutable_data and 'is_completed' not in mutable_data:
+            val = mutable_data.pop('isCompleted')
+            mutable_data['is_completed'] = val in [True, 'true', 'True', 1, '1']
+        elif 'is_completed' in mutable_data:
+            val = mutable_data['is_completed']
+            mutable_data['is_completed'] = val in [True, 'true', 'True', 1, '1']
+
+        if 'dueDate' in mutable_data and 'due_date' not in mutable_data:
+            mutable_data['due_date'] = mutable_data.pop('dueDate')
+
+        # Convert empty string due_date to None
+        if 'due_date' in mutable_data and mutable_data['due_date'] in ['', None]:
+            mutable_data['due_date'] = None
+
+        if 'priority' in mutable_data and isinstance(mutable_data['priority'], str):
+            mutable_data['priority'] = mutable_data['priority'].strip().lower()
+
+        return super().to_internal_value(mutable_data)
+
+    def validate_title(self, value):
+        val = value.strip()
+        if not val:
+            raise serializers.ValidationError("Task title cannot be empty.")
+        return val
+
+    def validate_priority(self, value):
+        val = str(value).strip().lower()
+        allowed = ['low', 'medium', 'high']
+        if val not in allowed:
+            raise serializers.ValidationError(f"Invalid priority. Allowed choices: {', '.join(allowed)}")
+        return val
+
+    def to_representation(self, instance):
+        import datetime
+        data = super().to_representation(instance)
+
+        # Priority labels
+        display = instance.get_priority_display()
+        data['priority'] = instance.priority.lower()
+        data['priority_label'] = f"{display} Priority"
+        data['priorityLabel'] = f"{display} Priority"
+
+        # CamelCase aliases for frontend
+        data['isCompleted'] = instance.is_completed
+        data['dueDate'] = instance.due_date.isoformat() if instance.due_date else None
+
+        # Due date display formatting
+        if instance.due_date:
+            today = datetime.date.today()
+            diff = (instance.due_date - today).days
+            is_overdue = (not instance.is_completed) and (diff < 0)
+            is_due_today = diff == 0
+            data['is_overdue'] = is_overdue
+            data['isOverdue'] = is_overdue
+            data['is_due_today'] = is_due_today
+            data['isDueToday'] = is_due_today
+
+            if diff == 0:
+                due_display = 'Today'
+            elif diff == 1:
+                due_display = 'Tomorrow'
+            elif diff == -1:
+                due_display = f'Yesterday ({instance.due_date.strftime("%b %d")})'
+            elif diff < -1:
+                due_display = f'{abs(diff)}d overdue ({instance.due_date.strftime("%b %d")})'
+            else:
+                due_display = instance.due_date.strftime('%b %d, %Y')
+            data['due_date_display'] = due_display
+            data['dueDateDisplay'] = due_display
+        else:
+            data['is_overdue'] = False
+            data['isOverdue'] = False
+            data['is_due_today'] = False
+            data['isDueToday'] = False
+            data['due_date_display'] = 'No due date'
+            data['dueDateDisplay'] = 'No due date'
+
+        return data
+
+    def create(self, validated_data):
+        request = self.context.get('request')
+        if 'user' not in validated_data and request:
+            validated_data['user'] = request.user
+        return super().create(validated_data)
