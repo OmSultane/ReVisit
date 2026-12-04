@@ -18,10 +18,11 @@ Including another URLconf
 from pathlib import Path
 
 from django.contrib import admin
+from django.contrib.staticfiles.views import serve as staticfiles_serve
 from django.conf import settings
 from django.conf.urls.static import static
 from django.http import FileResponse, Http404
-from django.urls import path, include
+from django.urls import path, include, re_path
 from django.views.static import serve
 
 
@@ -92,5 +93,6 @@ urlpatterns = [
     path("js/<path:path>", serve, {
         "document_root": get_asset_dir("js")
     }),
+    re_path(r"^static/(?P<path>.*)$", staticfiles_serve, {"insecure": True}),
     path("media/<path:path>", protected_media_view, name="protected-media"),
 ]

@@ -39,6 +39,16 @@ class FrontendServingTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('csrfToken', response.json())
 
+    def test_admin_static_assets_serve_successfully(self):
+        login_res = self.client.get('/admin/login/', HTTP_HOST='127.0.0.1')
+        self.assertEqual(login_res.status_code, 200)
+        css_res = self.client.get('/static/admin/css/base.css', HTTP_HOST='127.0.0.1')
+        self.assertEqual(css_res.status_code, 200)
+        dark_res = self.client.get('/static/admin/css/dark_mode.css', HTTP_HOST='127.0.0.1')
+        self.assertEqual(dark_res.status_code, 200)
+        js_res = self.client.get('/static/admin/js/theme.js', HTTP_HOST='127.0.0.1')
+        self.assertEqual(js_res.status_code, 200)
+
 
 class DatabaseAndAPITests(TestCase):
     def setUp(self):
